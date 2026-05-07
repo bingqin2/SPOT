@@ -1,0 +1,261 @@
+\section{Experiment}\label{sec:exp}
+
+\subsection{Experimental Settings}
+
+\myparagraph{Datasets and Evaluation Metrics.} Our approach is evaluated on two widely used benchmark datasets: PASCAL VOC 2012~\cite{everingham2015pascal} and MS COCO 2014~\cite{lin2014microsoft}. The PASCAL VOC 2012 dataset contains 20 foreground object classes, and we adopt its extended training set, SBD~\cite{hariharan2011semantic}, which provides 10,582 labeled images for training. The MS COCO 2014 dataset includes 80 foreground classes, with approximately 82,081 images for training and 40,137 for validation. To quantitatively assess model performance, we employ the mean Intersection-over-Union (mIoU) metric~\cite{long2015fully} across all experiments.
+
+\myparagraph{Implementation Details.} For pseudo-label generation, we adopt ImageNet-pretrained backbones, including ResNet-50, ResNet-101, ViT, and the self-supervised ViT (DINOv3). 
+We train with SGD with momentum 0.9, weight decay $\times 10^{-4}$ for 6 epochs with a batch size of 64.
+We freeze the entire transformer block in DINOv3,
+and the overall learning rate of fine-tuning of the classification head and other parts of the network is 1 $\times 10^{-3}$. We adopt a polynomial schedule with power 0.9. 
+The loss coefficient $\lambda_0$ in \cref{eq:total_loss} is fixed at 3.
+The number of heads is 2, and the pyramid level is 2.
+The OT regularization strength $\epsilon$ is 0.01.
+Following prior work~\cite{chen2022self,zhao2024sfc,zhao2024psdpm}, pseudo-labels are refined using DenseCRF~\cite{krahenbuhl2011efficient} and IRN~\cite{ahn2019weakly}.
+Details are shown in \cref{sup:implement}.
+
+% 在intro中引入不平衡的数据集
+% \par\noindent\textbf{Class Distribution Analysis}
+% To motivate the use of imbalanced optimal transport, we examine the class distributions in PASCAL VOC and MS COCO (\cref{fig:distribution}). VOC is relatively balanced, while COCO shows a pronounced long-tailed distribution with a few dominant classes and many underrepresented ones. This imbalance justifies adopting an imbalanced OT formulation for more reliable pseudo-label generation.
+
+% \begin{figure}[ht]
+%     \vspace{-45pt}
+%     \centering
+%     \includegraphics[width=\linewidth]{pic/distribution.pdf}
+%     \vspace{-45pt}
+%     \caption{\textbf{Image Class Distribution in VOC and MS COCO.} The number of images of different classes in the figure is uneven, so we can use unbalanced OT to generate pseudo labels.}
+%     \label{fig:distribution}
+% \end{figure}
+
+
+\subsection{Main Results}
+
+% \begin{table}[t]
+% \centering
+% \setlength{\tabcolsep}{6pt}
+% \begin{tabular}{lcc}
+% \toprule
+% \multirow{2}{*}{Method} & \multicolumn{2}{c}{PASCAL VOC} \\
+% \cmidrule(lr){2-3}
+% & CAM & Mask \\
+% \midrule
+% AdvCAM~\cite{lee2021anti} & 55.6 & 69.9 \\
+% CLIMS~\cite{xie2022clims} & 56.6 & 70.5 \\
+% SIPE~\cite{chen2022self} & 58.6 & 68.0 \\
+% AEFT~\cite{lee2022weakly} & 56.0 & 71.0 \\
+% MCTformer~\cite{xu2022multi} & 61.7 & 69.1 \\
+% AMN~\cite{lee2022threshold} & 62.1 & 72.2 \\
+% LPCAM~\cite{chen2023extracting} & 65.3 & 72.7 \\
+% MCTformer+~\cite{xu2024mctformer+} & 68.8 & 76.2 \\
+% CLIP-ES+CPAL~\cite{tang2024hunting} & 71.9 & 75.8 \\
+% CLIP-ES+PSDPM~\cite{zhao2024psdpm} & -- & 77.3 \\
+% \midrule
+% SFC~\cite{zhao2024sfc} & 64.7 & 73.7 \\
+% SFC + POT~\cite{wang2025pot} & 68.5 & 76.5 \\
+% SFC + ours & 70.6 & 77.4 \\
+% CLIP-ES~\cite{lin2023clip} & 70.8 & 75.0 \\
+% \rowcolor{gray!20}
+% \textbf{Ours + DINOv3} & \textbf{75.0} & \textbf{79.3} \\
+% \bottomrule
+% \end{tabular}
+% \vspace{10pt}
+% \caption{\textbf{Evaluation (mIoU (\%)) of CAM and pseudo-label mask results} on PASCAL VOC 2012 train set.}
+% \vspace{-15pt}
+% \label{tab:cam_mask_comparison}
+% \end{table}
+
+
+
+
+\begin{figure*}[t]
+\centering
+
+% LEFT: table box (force valign=t)
+\begin{adjustbox}{valign=t}
+\begin{minipage}{0.65\textwidth}
+\centering
+\small
+\setlength{\tabcolsep}{8pt}
+\renewcommand{\arraystretch}{1.1}
+
+\begin{tabular}{lcc}
+\toprule
+\multirow{2}{*}{Method} & \multicolumn{2}{c}{PASCAL VOC} \\
+\cmidrule(lr){2-3}
+& CAM & Mask \\
+\midrule
+AdvCAM~\cite{lee2021anti} & 55.6 & 69.9 \\
+CLIMS~\cite{xie2022clims} & 56.6 & 70.5 \\
+SIPE~\cite{chen2022self} & 58.6 & 68.0 \\
+AEFT~\cite{lee2022weakly} & 56.0 & 71.0 \\
+MCTformer~\cite{xu2022multi} & 61.7 & 69.1 \\
+AMN~\cite{lee2022threshold} & 62.1 & 72.2 \\
+LPCAM~\cite{chen2023extracting} & 65.3 & 72.7 \\
+MCTformer+~\cite{xu2024mctformer+} & 68.8 & 76.2 \\
+CLIP-ES+CPAL~\cite{tang2024hunting} & 71.9 & 75.8 \\
+CLIP-ES+PSDPM~\cite{zhao2024psdpm} & -- & 77.3 \\
+\midrule
+SFC~\cite{zhao2024sfc} & 64.7 & 73.7 \\
+SFC + POT~\cite{wang2025pot} & 68.5 & 76.5 \\
+SFC + SPOT & 70.6 & 77.4 \\
+CLIP-ES~\cite{lin2023clip} & 70.8 & 75.0 \\
+CLIP-ES + POT & \textbf{75.0} & \textbf{79.3} \\
+\rowcolor{gray!20}
+\textbf{CLIP-ES + SPOT} & \textbf{75.8} & \textbf{79.6} \\
+\bottomrule
+\end{tabular}
+
+\captionof{table}{\textbf{Evaluation (mIoU (\%)) of CAM and pseudo-label mask results on PASCAL VOC 2012 train set.} All the results use DenseCRF~\cite{krahenbuhl2011efficient} as the post-processing method for better performance.}
+\label{tab:cam_mask_comparison}
+\end{minipage}
+\end{adjustbox}
+\hfill
+% RIGHT: image box (force valign=t)
+\begin{adjustbox}{valign=t}
+\begin{minipage}{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{pic/partial.pdf}
+
+\captionof{figure}{\textbf{Visualization of clustering of different heads}. Our approach generates more comprehensive visual results compared to CLIP-ES~\cite{lin2023clip}.}
+\label{fig:partial}
+\end{minipage}
+\end{adjustbox}
+\vspace{-20pt}
+\end{figure*}
+
+
+
+
+
+
+\begin{figure*}[ht]
+    \begin{center}
+    \includegraphics[width=\linewidth]{pic/CAM_vis.pdf}
+    \caption{\textbf{Visualization of prediction of CAMs}. Our approach generates more comprehensive visual results compared to the results from CLIP-ES~\cite{lin2023clip}.}
+    \label{fig:CAM_vis}
+    \end{center}
+    \vspace{-15pt}
+\end{figure*}
+
+
+\myparagraph{Evaluation of Pseudo Labels.} 
+We compare pseudo masks on two baselines: CLIP-ES~\cite{lin2023clip} and POT~\cite{wang2025pot}. As shown in \cref{table:comparison}, our method consistently improves both baselines, achieving improvements of +5.7\% and +5.3\% on pseudo-labels over CLIP-ES~\cite{lin2023clip}. The qualitative results in \cref{fig:MASK_vis} further demonstrate that our approach produces more complete and accurate activations compared to baseline, aligning with observations from prior WSSS studies~\cite{chen2022self,zhao2024sfc,zhao2024psdpm,tang2024hunting}.
+
+To assess the effectiveness of our approach, we perform a comparative analysis focusing on the quality of CAMs and pseudo masks, as summarized in \cref{tab:cam_mask_comparison}. Our method is integrated into two representative baseline models, CLIP-ES and SFC. As shown in \cref{tab:cam_mask_comparison}, the proposed method consistently enhances performance across both baselines. In particular, when applied to the CLIP-ES framework, it improves CAM and pseudo-label quality by 4.2\% and 4.3\%, respectively—surpassing all other existing WSSS methods. To further illustrate these improvements, \cref{fig:CAM_vis} and \cref{fig:MASK_vis} present qualitative comparisons of CAMs and pseudo-label masks generated by our method and by CLIP-ES~\cite{lin2023clip}. As depicted, our approach consistently produces more complete and detailed object representations than the baseline. More visualizations are shown in \cref{sup:quality}.
+
+
+\myparagraph{Main Results.}
+In weakly supervised semantic segmentation (WSSS), pseudo masks are used as ground truth to train segmentation models~\cite{chen2022self,wang2020self}. \Cref{table:comparison} reports mIoU comparisons on PASCAL VOC 2012~\cite{everingham2015pascal} and MS COCO 2014~\cite{lin2014microsoft}. 
+Our framework demonstrated in \cref{fig:CAM_vis} achieves 76.8\%/76.7\% mIoU on VOC and 48.6\% on COCO, outperforming recent state-of-the-art methods~\cite{lee2021anti,chen2022class,li2022uncertainty,lee2022weakly,chen2023fpr,chen2023extracting,wang2025pot}. 
+These results highlight that original CAM designs~\cite{chen2022self,zhao2024sfc,lin2023clip} are limited in capturing diverse regions, whereas our SPOT approach alleviates this issue and achieves substantial performance improvements.
+
+
+\myparagraph{Confidence Based Reliability.}
+Segmentation performance depends heavily on the pseudo-labels. Despite the high-quality CPL (Class Prediction Learning) generated by our guided CAMs, their reliability must be assessed, particularly in the initial training phases. Existing methods use post-refinement to increase reliability. As SPOT can generate online pseudo-labels, we propose \cref{fig:CPL} to leverage confidence information to prove our progressive learning process.
+% \begin{figure}[t]
+%     \centering
+%     \includegraphics[width=0.9\linewidth]{pic/CPL.pdf}
+%     \vspace{-3mm}
+%     \caption{\textbf{Class prediction learning analysis on VOC and COCO.} Heatmaps visualize CPL accuracy (x-axis) across confidence ranges and training iterations (y-axis). Brighter regions indicate higher prediction consistency as learning progresses.}
+%     \label{fig:CPL}
+%     \vspace{-4mm}
+% \end{figure}
+
+
+
+% preamble 需要：\usepackage{caption}
+
+\begin{figure}[t]
+\centering
+
+% -------- LEFT: CPL figure --------
+\begin{minipage}[b]{0.55\linewidth}
+\centering
+\includegraphics[width=\linewidth]{pic/CPL.pdf}
+\vspace{-1mm}
+\captionof{figure}{\textbf{Class prediction learning analysis on VOC and COCO.} Heatmaps visualize CPL accuracy (x-axis) across confidence ranges and training iterations (y-axis). Brighter regions indicate higher prediction consistency as learning progresses.}
+\label{fig:CPL}
+\end{minipage}
+\hfill
+% -------- RIGHT: time table --------
+\begin{minipage}[b]{0.40\linewidth}
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+
+\begin{tabular}{ccc}
+\toprule
+\multirow{2}{*}{Mul-scale} & \multicolumn{2}{c}{\textbf{Datasets}} \\
+\cmidrule(lr){2-3}
+& VOC & COCO \\
+\midrule
+\xmark & 0.68 & 1.75 \\
+\rowcolor{gray!20}
+\cmark & 0.54 & 1.46 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\captionof{table}{\textbf{The time consumption (s/image) using multi-scale OT.} Using mul-scale will be faster and more accurate than single-scale. The processing time for a single image demonstrates the effectiveness of the multi-scale method presented in this paper.}
+\label{table:time}
+\end{minipage}
+
+\vspace{-2mm}
+\end{figure}
+
+
+
+
+\begin{table}[t]
+  \centering
+  \label{tab:time_breakdown_resnet}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Method
+    & Feature Extract
+    & Mul-head
+    & OT Solve
+    & Post-proc
+    & Total
+    & OT \% \\
+    \midrule
+    Baseline
+    & 0.26
+    & 0
+    & --
+    & 0.06
+    & 0.32
+    & -- \\
+    Baseline + POT
+    & 0.26
+    & 0.02
+    & 0.34
+    & 0.06
+    & 0.68
+    & 50.0 \\
+    Baseline + SPOT
+    & 0.26
+    & 0.02
+    & 0.22
+    & 0.06
+    & 0.56
+    & 39.3 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{6pt}
+  \caption{\textbf{Inference time (s/image) breakdown on a unified ResNet backbone in VOC.} All methods share the same input resolution, batch size, and post-processing; only the OT-related components differ. We report mean over 500 images after a warm-up of 500 images.}
+  \vspace{-25pt}
+\end{table}
+
+
+
+
+\begin{figure*}[ht]
+    \centering
+    \includegraphics[width=0.9\linewidth]{pic/MASK_vis.pdf}
+    \caption{\textbf{Visualization of prediction of pseudo-mask}. Our approach generates more comprehensive visual results compared to the results from CLIP-ES~\cite{lin2023clip}.}
+    \label{fig:MASK_vis}
+    \vspace{-15pt}
+\end{figure*}

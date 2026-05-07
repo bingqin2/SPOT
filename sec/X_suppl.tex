@@ -1,0 +1,442 @@
+\providecommand{\maketitlesupplementary}{\clearpage\section*{Supplementary Material}}
+\providecommand{\diag}{\operatorname{diag}}  % diagonal matrix (when supplement used standalone)
+\providecommand{\prox}{\operatorname{prox}}  % proximal operator (when supplement used standalone)
+\providecommand{\KwRet}{\textbf{return}}  % algorithm2e keyword (when supplement used standalone)
+
+
+\clearpage
+\setcounter{page}{1}
+\maketitlesupplementary
+
+\setcounter{section}{0}
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\theequation}{S\arabic{equation}}
+
+\newcommand{\appitem}[2][0em]{%
+  \noindent
+  \makebox[\linewidth][l]{%
+    \hspace*{#1}% ← 缩进量
+    \makebox[2.7em][l]{\textbf{\ref{#2}}}%
+    \textbf{\nameref{#2}}%
+    \dotfill%
+    \pageref{#2}%
+  }\\[0.1pt]
+}
+
+\appitem{sup:theory}
+
+\appitem[2em]{sup:ot}
+
+\appitem[2em]{sup:SPOT}
+
+\appitem{sup:implement}
+
+\appitem[2em]{sup:datasets}
+
+\appitem[2em]{sup:metrics}
+
+\appitem[2em]{sup:backbone}
+
+\appitem[2em]{sup:details}
+
+\appitem[2em]{sup:dif_ot}
+
+\appitem{sup:quality}
+
+\appitem[2em]{sup:CAMs}
+
+\appitem[2em]{sup:pseudo_label}
+
+\appitem{sup:ablation}
+
+\appitem[2em]{sup:vit}
+
+\appitem[2em]{sup:resnet50}
+
+\appitem{sup:llm}
+
+
+% In this supplementary material, we provide additional details and results to complement the main text. \Cref{sup:theory} walks through the theoretical analysis of SPOT, presenting the relevant theory and the specific proof process in detail. \Cref{sup:details} comprehensively analyzes the specific details of the experiments and discusses the specific algorithms in detail. \Cref{sup:quality} compares our proposed method with related work in more detail, highlighting its unique contributions and advantages. To further verify the performance and robustness of our method, we provide additional experimental results in \cref{sec:exp} to verify the performance and robustness of SPOT, including robustness analysis under different backbones and multiple runs to ensure stability. In addition, we provide visualizations of the results and datasets in \cref{sup:quality} to intuitively understand the performance of the data and the method. And we provide additional ablation study in \cref{sup:ablation}. We are committed to making our research reproducible and accessible to the broader community.
+
+\section{Theoretical Analysis}\label{sup:theory}
+
+\subsection{Background}\label{sup:ot}
+In this section, we will detail an efficient scaling solver for the optimal transport problem. Given two column vectors to represent the probability distribution $\bm\mu \in \mathbb{R}^{m\times 1}$, $\bm\nu \in \mathbb{R}^{n\times 1}$. And a cost matrix $\mathbf{C} \in \mathbb{R}^{m\times n}$ defined in the joint distribution of $\mu$ and $\nu$. The object function of the optimal transport problem to minimize is defined as follows:
+
+
+\begin{equation}\label{sup:eq:general_form_appendix}
+    \min_{\mathbf Q \in \mathbb{R}^{m\times n}}\langle\mathbf{Q},\mathbf C\rangle_F + F_1(\mathbf{Q}\mathbf{1}_{n}, \bm\mu) + F_2(\mathbf{Q}^{\top} \mathbf1_m, \bm\nu),
+\end{equation}
+
+where $\mathbf Q \in \mathbb{R}^{m\times n}$ is the optimal transport with the cost of $\mathbf{C}$. $F_1,F_2$ are marginal constraints of $\mathbf Q$. $\bm 1_n \in \mathbb{R}^{n\times 1}, \bm 1_m \in \mathbb{R}^{m\times 1}$ are both column vectors of ones. Inspired by previous method~\cite{peyre2019computational}, entropy constraint is introduced to solve the optimal transport problem more efficiently. Therefore, the first term of \cref{sup:eq:general_form_appendix} is defined as follows:
+
+\begin{equation}
+    \begin{aligned}
+        \langle\mathbf{Q},\mathbf C\rangle_F - \epsilon \mathcal{H}(\mathbf{Q})
+            &= \epsilon \langle\mathbf{Q}, \mathbf{C}/\epsilon + \log \mathbf{Q}\rangle_F \\
+            &= \epsilon \langle\mathbf{Q}, \log \tfrac{\mathbf{Q}}{\exp(-\mathbf{C}/\epsilon)}\rangle_F \\
+            &= \epsilon KL (\mathbf{Q}, \exp(-\mathbf{C}/\epsilon))
+    \end{aligned}
+\end{equation}
+
+The optimal transport with entropy is formulated as follows:
+
+\begin{equation}
+    \begin{aligned}\label{sup:eq:general_form_entropic_appendix}
+        \min_{\mathbf Q \in \mathbb{R}^{m\times n}_+}\epsilon KL (\mathbf{Q}, \exp(-\mathbf{C}/\epsilon)) + F_1(\mathbf{Q}\mathbf{1}_{n}, \bm\mu) + F_2(\mathbf{Q}^{\top} \mathbf1_m, \bm\nu)
+    \end{aligned}
+\end{equation}
+
+Then, the OT problem can be solved by an efficient scaling \cref{sup:alg:saot}. The proximal operator can be denoted as follows:
+
+\begin{equation}\label{sup:eq:prox}
+     \text{prox}_{F/\epsilon}^{KL}(\mathbf{z}, \bm\mu) = \text{argmin}_{\mathbf{x}\in \mathbb{R}_{+}^n} F(\mathbf{x}, \bm\mu) + \epsilon KL(\mathbf{x},\mathbf{z})
+\end{equation}
+
+For any OT problems with any proper constraints, if they can be transformed into the form of \cref{sup:eq:general_form_appendix} and define the proximal operator, they can be solved with \cref{sup:alg:saot}.
+
+\vspace{-10pt}
+\begin{algorithm}[ht]
+\caption{Scaling Algorithm for Optimal Transport}\label{sup:alg:saot}
+\SetAlgoLined
+\footnotesize
+\DontPrintSemicolon
+\KwIn{Cost matrix $\mathbf{C}$;$\epsilon$; $m,n$; marginals $\bm{\mu},\bm{\nu}$}
+
+$\mathbf{M} \leftarrow \exp(-\mathbf{C}/\epsilon)$ \;
+$\mathbf{b} \leftarrow \mathbf{1}_{n}$ \;
+
+\While{not converged}{
+  $\mathbf{a} \leftarrow \dfrac{\prox^{\mathrm{KL}}_{F_1/\epsilon}\!\big(\mathbf{M}\mathbf{b},\,\bm{\mu}\big)}
+                                {\mathbf{M}\mathbf{b}}$ \;
+  $\mathbf{b} \leftarrow \dfrac{\prox^{\mathrm{KL}}_{F_2/\epsilon}\!\big(\mathbf{M}^{\top}\mathbf{a},\,\bm{\nu}\big)}
+                                {\mathbf{M}^{\top}\mathbf{a}}$ \;
+}
+\KwRet $\diag(\mathbf{a})\,\mathbf{M}\,\diag(\mathbf{b})$ \;
+\end{algorithm}
+\vspace{-30pt}
+
+
+\subsection{Solver for SPOT}\label{sup:SPOT}
+
+In this section, we formulate the SPOT solver and illustrate the generation of pseudo-labels $\mathbf{Q}$ with the help of the SPOT solver. The loss function can be denoted as follows:
+
+\begin{equation}\label{sup:eq:loss}
+    \mathcal{L} = -\sum_{i=1}^{N} \mathbf{Q}_i\log \mathbf{P}_i = \langle \mathbf{Q}, -\log \mathbf P \rangle_F,
+\end{equation}
+
+where $\mathbf{P}$ and $\mathbf{Q}$ $\in \mathbb{R}^{M \times N}$. $\mathbf{P}$ is the prediction and $\mathbf{Q}$ is the pseudo-label of sample $\mathbf{x}_i$. In SPOT, we have the normalized term $\frac{1}{N}$ and CAM-guided term $\bm\pi$ for $\mathbf{Q}$ for the better generation of pseudo-labels. Therefore, $\mathbf{Q}\mathbf{1}_N=\frac{1}{M}\mathbf{1}_M$ and $\mathbf{Q}\mathbf{1}_M=\bm\pi$.
+
+Because different images have very different classification distributions and the number of pixels in each class, SPOT can be regarded as an unbalanced OT problem. The process can be formulated as follows:
+
+\begin{equation}\label{sup:eq:unbalanced_ot}
+\begin{aligned}
+    \min_{\mathbf{Q} \in \Pi}\;& \langle\mathbf{Q},-\log \mathbf P\rangle_F 
+    + \lambda KL\!\left(\mathbf{Q}^\top \bm 1_M,\bm\pi\right),\\
+    \text{s.t.}&
+    \Pi = \{\mathbf{Q} \in \mathbb{R}^{M\times N} 
+    \mid \mathbf{Q} \bm 1_M=\tfrac{1}{M}\bm 1_M\},
+\end{aligned}
+\end{equation}
+
+where $\langle \cdot \rangle _F$ is the Frobenius product. The first term in \cref{sup:eq:unbalanced_ot} is the $\mathcal{L}$ term in \cref{sup:eq:loss} and the term $KL$ in \cref{sup:eq:unbalanced_ot} is a class constraint. However, unbalanced OT algorithms treat every sample equally under marginal constraints. This poor initial constraint can cause pseudo-label to treat every class identically, leading to a conflict with the proportion of different classes in the actual images. To address this issue, we change the initial marginal constraints so that different classes have reasonable constraints, ensuring that the results are roughly consistent with the expected results. At the same time, inspired by the curriculum learning, we set a Variable mass. By continuously increasing the mass and expressing the selection process as the total quality constraint in \cref{eq:rho}, the model can gradually learn the process of generating pseudo-labels, reducing the model's sensitivity to parameter adjustments and poor initial learning effects.
+
+
+We can formulate our method as follows:
+
+\begin{equation}
+    \begin{aligned}\label{sup:eq:curr_unbalanced_ot}
+        &\min_{\mathbf{Q} \in \Pi}\langle\mathbf{Q},-\log \mathbf P\rangle_F + \lambda KL(\mathbf{Q}^\top \bm1_M,\frac{\rho}{N}\bm 1_N) \\
+        &\text{s.t.}\quad \Pi = \{\mathbf{Q} \in \mathbb{R}^{M\times N} | \mathbf{Q} \bm1_K\leq\frac{1}{N}\bm1_N, \bm 1_M^\top\mathbf{Q} \bm \pi=\rho\},
+    \end{aligned}
+\end{equation}
+
+where $\rho$ is formulated in \cref{eq:rho}. The $KL$ term is the unnormalized constraint to handle imbalanced
+optimal transport problems. $\mathbf{Q}\bm1_M$ is the the weight for each sample and $\bm\pi$ is the clustering result of each pixel. Therefore, the pseudo-label generation problem can be simplified into an optimization problem in optimal transport.
+
+Specifically, we set a virtual cluster as $\bm\xi$, which is extended to $\mathbf{P}$. The extended $\mathbf{P}$ is denoted as $\mathbf{\hat{P}}$. Following \cref{eq:rho}, we know that the weight of each sample is set to $\rho$ and the weight of virtual cluster is $1-\rho$. Therefore, $\mathbf{\hat{P}}$ can be formulated in \cref{eq:hat}.
+
+However, \cref{sup:eq:curr_unbalanced_ot} cannot guarantee \cref{eq:hat}. In reality, the weighted $KL$ is utilized to better constrain each class. it can be formulated as follows:
+
+\begin{equation}
+    \hat{KL}(\hat{\mathbf{Q}}^\top \bm1_N, \bm\beta, \bm\lambda) = \sum_{i=1}^{N+1} \bm\lambda_i [\hat{\mathbf{Q}}^\top\bm 1_M]_i \log \frac{[\hat{\mathbf{Q}}^\top\bm 1_M]_i}{\bm\beta_i} .
+\end{equation}
+
+Therefore, \Cref{sup:eq:curr_unbalanced_ot} can be rewritten as follows:
+
+\begin{equation}
+    \begin{aligned}\label{sup:eq:re_curr_unbalanced_ot_2}
+        &\min_{\hat{\mathbf{Q}} \in \Phi}\langle\hat{\mathbf{Q}},\mathbf C\rangle_F + \hat{KL}(\hat{\mathbf{Q}}^\top \bm1_N, \bm\beta, \bm\lambda) \\
+        &\text{s.t.}\quad \Phi = \{\hat{\mathbf{Q}} \in \mathbb{R}^{M\times (N+1)} | \hat{\mathbf{Q}}\bm1_{N+1}=\frac{1}{M}\bm1_M\}, \\ &\quad \bm\beta = \left[\begin{array}{cc}
+                 \frac{\rho}{N} \bm\pi  \\
+                 1 - \rho 
+            \end{array}\right], \quad \bm\lambda_{K+1} \rightarrow +\infty.
+    \end{aligned}
+\end{equation}
+
+In summary, the constraint is satisfied in \cref{sup:eq:curr_unbalanced_ot} with a virtual class penalty. The constraint can be utilized in our SPOT problem to generate optimized pseudo-labels.
+
+\section{Additional Implementation Details}\label{sup:implement}
+In our prototype CAM experiments, we trained the model on a single NVIDIA RTX A6000 GPU with 48 GB of VRAM using a batch size of 64. To ensure robustness and consistency of the results, we adopted the same data augmentation strategies as in previous works, including random flipping, random scaling, and cropping, as described in~\cite{chen2022self,lee2021anti}. When using CLIP-ES~\cite{lin2023clip} as the baseline method, we first saved the outputs of the CLIP-ES~\cite{lin2023clip} model before training, and then loaded these results during training to reduce computational cost. All images were resized to 512 $\times$ 512 pixels.
+
+For pseudo-label generation on the PASCAL VOC 2012 dataset~~\cite{everingham2015pascal}, we utilized the IRN~\cite{ahn2019weakly} post-processing method to refine the CAMs. However, due to the high computational cost, we directly used DenseCRF~\cite{krahenbuhl2011efficient} as the post-processing method for the MS COCO 2014 dataset~\cite{lin2014microsoft}, following the approaches of SIPE~\cite{chen2022self} and SFC~\cite{zhao2024sfc}. To further train the segmentation model, we adopted DeepLabV2~\cite{chen2017deeplab} with a backbone and followed the settings established in previous methods~\cite{wang2020self,wu2023hierarchical}.
+
+
+\subsection{Datasets}\label{sup:datasets}
+% 在我们的方法中使用了PASCAL VOC和MS COCO两个数据集，两个数据集的不同类别的比例相差较大，这使得在我们的方法中考虑使用不均衡的OT。实验结果证明了我们的方法在均衡和不均衡的数据集上都能有良好的性能，凸显了改方法的通用性和有效性
+Our method is evaluated on two widely used benchmark datasets: PASCAL VOC and MS COCO. These datasets differ substantially in both scale and class distribution. Specifically, PASCAL VOC contains a relatively balanced set of object categories with a moderate number of samples per class, whereas MS COCO exhibits a much larger scale and a highly skewed class distribution. Such discrepancies lead to significant variations in the proportions of different object classes across datasets.
+
+To accommodate these differences, our approach incorporates imbalanced optimal transport, enabling the model to adaptively handle heterogeneous data distributions without relying on strict assumptions of class balance. This design choice is critical, as real-world datasets often exhibit long-tailed or imbalanced structures, making robustness to distributional shifts essential.
+
+Extensive experiments conducted on both datasets validate the effectiveness of our method. In PASCAL VOC, the model benefits from the relatively uniform distribution and demonstrates strong performance across all categories. In MS COCO, despite its pronounced imbalance and larger scale, our approach consistently maintains high accuracy and robust transferability. These results collectively highlight the versatility, generalizability, and practical applicability of our method in diverse data environments.
+
+\subsection{Metrics}\label{sup:metrics}
+% 在多目标分割的任务上，使用mIoU是最为常见的方法，通过不同类别的预测准确度的平均值，能精准地判别不同方法在预测中的有效性
+In multi-object segmentation tasks, mean Intersection over Union (mIoU) is the most commonly adopted evaluation metric. As a class-averaged measure, mIoU computes the IoU for each semantic category and then averages them to produce an overall performance score. This formulation makes it particularly suitable for segmentation tasks where the goal is to assess pixel-level prediction quality across diverse object classes.
+
+By capturing both the overlap and the discrepancy between the predicted and ground-truth segmentation masks, mIoU offers a robust and interpretable indicator of model performance. It penalizes both false positives and false negatives, enabling a fair comparison among methods with different prediction tendencies. Moreover, because mIoU aggregates accuracy over all classes, including both frequent and rare ones, it reflects how well a method generalizes across the entire dataset rather than only excelling on dominant categories.
+
+In our experiments, mIoU serves as the primary metric to benchmark and compare various approaches. Its sensitivity to segmentation precision allows us to accurately assess the effectiveness of the proposed method under different data distributions and task settings.
+
+\begin{figure*}[t]
+    % \vspace{-105pt}
+    \begin{center}
+    \includegraphics[width=1.0\linewidth]{pic/all_CAM.pdf}
+    \end{center}
+    % \vspace{-105pt}
+    \caption{\textbf{Visualization of prediction of CAMs}. Our approach generates more comprehensive visual results compared to the results from CLIP-ES~\cite{lin2023clip}.}
+    \label{sup:fig:all_CAM}
+    \vspace{-20pt}
+\end{figure*}
+
+
+\subsection{Feature map Extraction Backbones}\label{sup:backbone}
+% 为了展示我们方法的有效性，我们在不同的backbone上进行了实验，包括resnet50，resnet101，ViT，DINOv3。这些backbone都能在我们的方法上进行较高2准确率的分割，体现出我们方法的通用性
+To thoroughly demonstrate the effectiveness and generalizability of our method, we conduct experiments using a diverse set of feature extraction backbones, including ResNet50, ResNet101, Vision Transformer (ViT), and DINOv3. These backbones represent different architectural paradigms—ranging from classical convolutional neural networks to modern transformer-based and self-supervised models—allowing us to comprehensively assess the adaptability of our approach.
+
+The ResNet family (ResNet50 and ResNet101) provides strong and stable convolutional features with varying network depths, making them reliable baselines for segmentation tasks. ViT introduces a purely transformer-based architecture that captures long-range dependencies and global context, while DINOv3, as a representative self-supervised vision model, generates high-level semantic features without relying on labeled data. Evaluating across these heterogeneous backbones ensures that our method is not tied to a specific architectural design or supervision strategy.
+
+Experimental results show that all four backbones, despite their structural differences and representational characteristics, achieve consistently high segmentation accuracy when integrated with our method. This robust performance across architectures highlights the versatility, scalability, and strong compatibility of our framework, demonstrating that it can effectively leverage both convolutional and transformer-based representations to yield reliable segmentation outcomes.
+
+\subsection{Implementation Details}\label{sup:details}
+The training configuration and hyperparameter settings used in all experiments are summarized in \cref{sup:table:config}. This includes the detailed setup for optimization strategies, learning rate schedules, batch sizes, data augmentation techniques, and the backbone-specific configurations applied during training. By standardizing these settings across different datasets and model architectures, we ensure a fair and consistent comparison of performance. Furthermore, the table provides clarity and reproducibility for future research, enabling others to replicate our experimental pipeline or adapt it to related tasks.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{c|c}
+\hline
+\textbf{Training Config} & \textbf{Hyperparameter} \\
+\hline
+Image Size             & 512 \\
+Optimizer              & SGD \\
+Learning rate of backbone     & 4e-4 \\
+Learning rate of classifier     & 5e-4 \\
+Weight decay           & 1e-4 \\
+Momentum           & 0.9 \\
+Optimizer momentum     & $\lambda = 3$ \\
+Batch size             & 64 \\
+Training epochs        & 6 \\
+Learning rate schedule & Polynomial decay \\
+Base of rho       & 0.1 \\
+Upper of rho       & 1 \\
+Rho strategy       & sigmoid \\
+numner of head     & 2 \\
+\hline
+\end{tabular}
+\vspace{10pt}
+\caption{Training configuration and hyperparameter settings.}
+\vspace{-15pt}
+\label{sup:table:config}
+\end{table}
+
+
+\subsection{Additional Algorithms}\label{sup:dif_ot}
+
+In this section, we will provide an explanation on different OT methods, such as P$^2$OT, UOT, and SLA~\cite{tai2021sinkhorn}. Different from $KL$ constraint, P$^2$OT utilizes equal constraint, which is formulated as follows:
+
+\begin{equation}
+    \begin{aligned}\label{sup:eq:pot}
+        &\min_{\mathbf{Q} \in \Pi}\langle\mathbf{Q},-\log \mathbf P\rangle_F \\
+        &\text{s.t.}\quad \Pi = \{\mathbf{Q} \in \mathbb{R}^{M\times N} | \mathbf{Q} \bm1_N\leq\frac{1}{M}\bm1_M, \\
+        &\mathbf{Q}^\top \bm1_M = \frac{\rho}{K} \bm1_K, \bm 1_N^\top\mathbf{Q} \bm 1_N=\rho\}
+    \end{aligned}
+\end{equation}
+
+However, this method ignores the imbalance distribution in different classes, making it difficult to generate complete and accurate pseudo-labels in complex scenarios.
+
+Moreover, UOT can generate better pseudo-labels with imbalanced distribution. However, it may generate pseudo-labels with noise, leading to the result that the segmentation model learns degenerated pseudo-labels.
+
+SLA~\cite{tai2021sinkhorn} add upper bound constraint $b$ to make sure in the training stage $\rho$ is less than the value of $b$. However, the mass tends to degenerate. As a result,  the pseudo-label may be clustered to a single class. It can be represented as follows:
+
+\begin{equation}
+    \begin{aligned}\label{sup:eq:sla}
+        &\min_{\mathbf{Q} \in \Pi}\langle\mathbf{Q},-\log \mathbf P\rangle_F  \\
+        &\text{s.t.}\quad \Pi = \{\mathbf{Q} \in \mathbb{R}^{M\times N} | \mathbf{Q} \bm1_N\leq\frac{1}{M}\bm1_M, \\
+        &\mathbf{Q}^\top \bm1_M \leq b \bm 1_N, \bm 1_M^\top\mathbf{Q} \bm \pi=\rho\}
+    \end{aligned}
+\end{equation}
+
+In summary, our SPOT \cref{sup:alg:gsa} can be generalized as follows:
+
+\begin{algorithm}[ht]
+\caption{Generalized Scaling Algorithm for SPOT}\label{sup:alg:gsa}
+\SetAlgoLined
+\footnotesize
+\DontPrintSemicolon
+\KwIn{Cost matrix $-\log \mathbf P$, $\epsilon$, $\lambda$, $\rho$, $M,N$}    
+% % \bm{\nu} = \mathbf{1}_{|C^u|\times 1}
+$\mathbf{C} \leftarrow -\log \mathbf P$
+
+$\bm \beta  \leftarrow \frac{\rho}{N} \bm \pi^\top, \quad \bm{\alpha}  \leftarrow  \frac{1}{M}\mathbf{1}_M,  $
+
+$\mathbf{b} \leftarrow \mathbf{1}_{N}, \quad s \leftarrow 1, \quad \mathbf{M} \leftarrow \exp(-\mathbf{C}/\epsilon), \quad \bm f \leftarrow \frac{\lambda}{\lambda + \epsilon}$
+
+% \Comment{Inner iteration for $\mathbf{\hat{Y}}$ and \bm{\nu}_l}
+\While{$\bm b$ not converge}{
+
+$\mathbf{a} \leftarrow min(\frac{\bm{\alpha}}{s\mathbf{M} \mathbf{b}}, 1)$
+
+$\mathbf{b} \leftarrow (\frac{\bm{\beta}}{s\mathbf{M}^\top \mathbf{a}})^{\bm f}$
+
+$s \leftarrow \frac{\rho}{\mathbf{a}^\top \mathbf{M} \mathbf{b}}$
+}
+
+\KwRet $\text{diag}(\mathbf{a}) \mathbf{M} \text{diag}(\mathbf{b})$;
+
+\end{algorithm}
+\vspace{-300pt}
+
+\section{Additional Qualitative Results}\label{sup:quality}
+Additional experimental results for CAM and MASK are shown in \cref{sup:fig:all_CAM} and \cref{sup:fig:all_MASK}.
+In addition to the qualitative examples presented in the main text, we provide more comprehensive visualizations in the appendix to further validate the generalization ability and robustness of the proposed method across different scenarios and diverse image content. Specifically, we present intermediate visualizations based on CAMs and pseudo-label masks generated by our method. These results help readers to better understand the model's attention distribution, region coverage capability, and performance in weakly supervised semantic segmentation tasks.
+
+\subsection{Additional CAMs Mask}\label{sup:CAMs}
+Figure ~\cref{sup:fig:all_CAM} shows more visual mask results derived from CAM. It can be seen that our method maintains consistent localization capabilities across different categories and image structures, and covers a more complete target region compared to baseline methods. In scenes with complex backgrounds or blurred target edges, CAM can still capture accurate category-related regions, providing reliable initial guidance for subsequent mask generation and pseudo-label optimization.
+
+Furthermore, we observed that in highly occluded images or images with multiple instances, the CAM response exhibits multiple highlighted regions, indicating that the model successfully captures class-level feature consistency. Although CAM itself cannot perfectly characterize the fine structure of the target, its global attention capability remains an important component of the pseudo-label generation process.
+
+\subsection{Additional Pseudo-label Mask}\label{sup:pseudo_label}
+Figure ~\cref{sup:fig:all_MASK} showcases more pseudo-label masks generated by our method. Compared to CLIP-ES~\cite{lin2023clip}, our method demonstrates greater accuracy in local detail, target boundaries, and region consistency. In particular, in scenes with small targets, rich textures, or high inter-class similarity, our method generates more complete and semantically consistent masks, which is crucial for subsequent supervision signals.
+
+Furthermore, our pseudo-labels exhibit stronger discriminative power in cross-class scenes—even when different classes exhibit similar structural textures in the image, our generated masks still maintain clear class boundaries. This indicates that our method not only enhances the model's understanding of semantic information but also improves its ability to capture visual details, enabling it to achieve near-fully supervised segmentation quality even under weak supervision.
+
+\begin{figure*}[ht]
+    % \vspace{-80pt}
+    \centering
+    \includegraphics[width=1.0\linewidth]{pic/all_MASK.pdf}
+    % \vspace{-15pt}
+    % \vspace{-90pt}
+    \caption{\textbf{Visualization of prediction of pseudo-mask}. Our approach generates more comprehensive visual results compared to the results from CLIP-ES~\cite{lin2023clip}.}
+    \label{sup:fig:all_MASK}
+\end{figure*}
+
+
+\section{Additional Ablation Study}\label{sup:ablation}
+In the main text, we conducted ablation experiments primarily based on the DINOv3 backbone to assess the contribution of each proposed component. While this provides a solid demonstration of the effectiveness of our method, it is also important to verify whether these observations generalize across different network architectures. To further validate the robustness, consistency, and architectural independence of our design, we additionally perform ablation studies on two widely used backbone families: ViT and ResNet50. These experiments not only complement the analyses presented in the main paper but also provide broader empirical evidence supporting the universality of our method.
+
+In the following sections, we present detailed ablation results on ViT and ResNet50 backbones, including the effect of each module and a closer examination of the OT-based components.
+
+\subsection{Ablation on ViT}\label{sup:vit}
+Compared to CNN-based architectures, Vision Transformers (ViT) rely entirely on self-attention mechanisms and exhibit fundamentally different representation behaviors. Therefore, evaluating our module on ViT helps confirm that the improvements do not depend on convolutional inductive biases, but rather stem from the general mechanisms introduced by our framework.
+
+\Cref{sup:table:vit:ablation} summarizes the contribution of the CAM-guided module, multi-head structure, and multi-scale refinement. As shown, each component independently brings noticeable performance gains, and combining all modules yields the best results. This suggests that the proposed modules enhance the representation quality of ViT features from complementary perspectives.
+
+\begin{table}[ht]
+    \centering
+    \setlength{\tabcolsep}{4pt} % reduce column spacing
+    % \renewcommand{\arraystretch}{1.1} % slightly tighter rows
+    \begin{tabular}{c|ccc|c}
+    \toprule
+    \multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Datasets} \\
+     & CAM-guided & multi-head & multi-scale & VOC \\
+    \midrule
+    I & \xmark & \xmark & \xmark & 69.4 \\
+    II & \cmark & \xmark & \xmark & 70.6 \\
+    III & \xmark & \cmark & \xmark & 73.8 \\
+    \rowcolor{gray!20}
+    IV & \cmark & \cmark & \cmark & \textbf{76.6} \\
+    \bottomrule
+    \end{tabular}
+    \vspace{10pt}
+    \caption{\textbf{Ablation study of our framework on PASCAL VOC 2012 with ViT backbone.} The mIoU (\%) metric is used for evaluation. }
+    \vspace{-15pt}
+    \label{sup:table:vit:ablation}
+\end{table}
+
+To further isolate the effects of OT and unbalanced OT (UOT), we adopt condition III as the baseline and explore the contribution of each component. \Cref{sup:table:vit:ablation_ot} shows that both OT and UOT individually yield substantial improvements. Interestingly, the CAM-guided mechanism still provides the largest performance gain, indicating that spatially guided attention plays a crucial role in ViT-based architectures.
+
+\begin{table}[ht]
+    \centering
+    \begin{tabular}{c|ccc|c}
+    \toprule
+    \multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Datasets} \\
+     & OT & UOT & CAM-guided & VOC \\
+    \midrule
+    III & \cmark & \xmark & \xmark & 73.6 \\
+    V & \xmark & \cmark & \xmark & 74.7 \\
+    \rowcolor{gray!20}
+    IV & \xmark & \xmark & \cmark & \textbf{76.6} \\
+    \bottomrule
+    \end{tabular}
+    \vspace{10pt}
+    \caption{\textbf{Ablation study of OT-based components on PASCAL VOC 2012 train set with ViT backbone.} The mIoU (\%) metric is used for evaluation. Condition III is adopted as the baseline in this table.}
+    \vspace{-20pt}
+    \label{sup:table:vit:ablation_ot}
+\end{table}
+
+These results collectively confirm that our framework consistently boosts the performance of transformer-based backbones, further verifying its universality across architectures.
+
+\subsection{Ablation on Resnet50}\label{sup:resnet50}
+While transformer-based backbones capture global dependencies through self-attention, CNN-based backbones such as ResNet50 rely more heavily on hierarchical convolutional structures. Evaluating our modules on ResNet50 allows us to inspect whether the proposed components effectively enhance feature representations under a more traditional convolutional paradigm.
+
+\Cref{sup:table:resnet:ablation} demonstrates that the three modules, CAM-guided learning, multi-head architecture, and multi-scale enhancement—each contribute positively to overall performance. Notably, combining all components leads to a significant mIoU improvement, showing a strong synergy between spatial guidance, feature diversification, and multi-scale reasoning.
+
+\begin{table}[ht]
+    \centering
+    \setlength{\tabcolsep}{4pt} % reduce column spacing
+    % \renewcommand{\arraystretch}{1.1} % slightly tighter rows
+    \begin{tabular}{c|ccc|c}
+    \toprule
+    \multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Datasets} \\
+     & CAM-guided & multi-head & multi-scale & VOC \\
+    \midrule
+    I & \xmark & \xmark & \xmark & 69.2 \\
+    II & \cmark & \xmark & \xmark & 71.3 \\
+    III & \xmark & \cmark & \xmark & 74.6 \\
+    \rowcolor{gray!20}
+    IV & \cmark & \cmark & \cmark & \textbf{76.7} \\
+    \bottomrule
+    \end{tabular}
+    \vspace{10pt}
+    \caption{\textbf{Ablation study of our framework on PASCAL VOC 2012 with Resnet50 backbone.} The mIoU (\%) metric is used for evaluation. }
+    \label{sup:table:resnet:ablation}
+\end{table}
+
+Similar to the ViT analysis, we further isolate the OT-based components. Using condition III as the baseline, \cref{sup:table:resnet:ablation_ot} reveals that both OT and UOT bring notable improvements, while CAM-guided learning again achieves the most pronounced boost. This pattern indicates that even for CNN backbones, explicitly guiding feature allocation using attention maps plays a crucial role in enhancing localization ability.
+
+\begin{table}[ht]
+    \centering
+    \begin{tabular}{c|ccc|c}
+    \toprule
+    \multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Datasets} \\
+     & OT & UOT & CAM-guided & VOC \\
+    \midrule
+    III & \cmark & \xmark & \xmark & 73.6 \\
+    V & \xmark & \cmark & \xmark & 74.7 \\
+    \rowcolor{gray!20}
+    IV & \xmark & \xmark & \cmark & \textbf{76.6} \\
+    \bottomrule
+    \end{tabular}
+    \vspace{10pt}
+    \caption{\textbf{Ablation study of OT-based components on PASCAL VOC 2012 train set with Resnet50 backbone.} The mIoU (\%) metric is used for evaluation. Condition III is adopted as the baseline in this table.}
+    \label{sup:table:resnet:ablation_ot}
+\end{table}
+
+Together, these results verify that the benefits of our modules are not confined to transformer architectures but also extend robustly to convolutional backbones.
+
+\section{The Use of Large Language Models}\label{sup:llm}
+In this paper, we did not use LLM extensively, but only used it to check grammatical errors and polish the paper.
+

@@ -1,0 +1,326 @@
+\subsection{Ablation studies and Analysis}
+To comprehensively evaluate the effectiveness of the proposed method, we perform ablation studies on three key components: CAM-guided OT, multi-head activation, and multi-scale OT. The results are summarized in \cref{table:ablation}. In these experiments, our approach is integrated into the CLIP-ES framework. As CLIP-ES is a training-free model, we distill its knowledge into a ResNet-50 and ViT encoder, using a single-head activation configuration as a baseline for comparison. Additional architectural details are provided in the supplementary material.
+
+% \begin{table}[ht]
+%     \centering
+%     \setlength{\tabcolsep}{4pt} % reduce column spacing
+%     % \renewcommand{\arraystretch}{1.1} % slightly tighter rows
+%     \begin{tabular}{c|ccc|c}
+%     \toprule
+%     \multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Datasets} \\
+%      & CAM-guided & multi-head & multi-scale & VOC \\
+%     \midrule
+%     I & \xmark & \xmark & \xmark & 70.1 \\
+%     II & \cmark & \xmark & \xmark & 71.2 \\
+%     III & \xmark & \cmark & \xmark & 74.3 \\
+%     \rowcolor{gray!20}
+%     IV & \cmark & \cmark & \cmark & \textbf{76.8} \\
+%     \bottomrule
+%     \end{tabular}
+%     \vspace{10pt}
+%     \caption{\textbf{Ablation study of our framework on PASCAL VOC 2012.} The mIoU (\%) metric is used for evaluation. }
+%     \vspace{-15pt}
+%     \label{table:ablation}
+% \end{table}
+
+\myparagraph{CAM-guided OT} 
+Compared to standard OT~\cite{villani2008optimal} and UOT~\cite{chizat2018scaling}, incorporating SPOT improves mIoU performance from 70.1\% to 76.8\% , as in \cref{table:ablation}. 
+By treating $\rho$ as an additional class and gradually ramping up the mass of foreground classes, the model learns to handle uncertain pixels progressively, leading to more stable pseudo-label generation. The specific proof of the advance of SPOT is shown in \cref{sup:dif_ot}.
+
+% \begin{table}[!ht]
+%     \centering
+%     \begin{tabular}{c|ccc|c}
+%     \toprule
+%     \multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Datasets} \\
+%      & OT & UOT & CAM-guided & VOC \\
+%     \midrule
+%     V & \xmark & \xmark & \xmark & 71.1 \\
+%     III & \cmark & \xmark & \xmark & 74.3 \\
+%     VI & \xmark & \cmark & \xmark & 75.6 \\
+%     \rowcolor{gray!20}
+%     IV & \xmark & \xmark & \cmark & \textbf{76.8} \\
+%     \bottomrule
+%     \end{tabular}
+%     \vspace{10pt}
+%     \caption{\textbf{Ablation study of OT-based components on PASCAL VOC 2012 train set.} The mIoU (\%) metric is used for evaluation. Condition III is adopted as the baseline in this table.}
+%     \label{table:ablation_ot}
+% \end{table}
+
+
+
+
+\captionsetup{hypcap=false}
+
+\begin{center}
+\vspace{-10pt}
+\begin{minipage}[t]{0.495\linewidth}
+\vspace{0pt}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.02}
+
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{c|ccc|c}
+\toprule
+\multirow{2}{*}{\#} & \multicolumn{3}{c|}{\textbf{Ablation}} & \textbf{Data} \\
+& CAM-guided & mul-head & mul-scale & VOC \\
+\midrule
+I & \xmark & \xmark & \xmark & 70.1 \\
+II & \cmark & \xmark & \xmark & 71.2 \\
+III & \xmark & \cmark & \xmark & 74.3 \\
+\rowcolor{gray!20}
+IV & \cmark & \cmark & \cmark & \textbf{76.8} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\vspace{3pt}
+\captionof{table}{\textbf{Ablation study of our framework on PASCAL VOC 2012.}}
+\label{table:ablation}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}
+\vspace{0pt}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.02}
+
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{c|cccc|c}
+\toprule
+\multirow{2}{*}{\#} & \multicolumn{4}{c|}{\textbf{Ablation}} & \textbf{Data} \\
+& OT & UOT & POT & CAM-guided & VOC \\
+\midrule
+V & \cmark & \xmark & \xmark & \xmark& 71.1 \\
+III & \xmark & \cmark & \xmark & \xmark& 74.3 \\
+VI & \xmark & \xmark & \cmark & \xmark& 75.6 \\
+\rowcolor{gray!20}
+IV & \xmark & \xmark & \xmark & \cmark& \textbf{76.8} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\vspace{3pt}
+\captionof{table}{\textbf{Ablation study of OT-based components on VOC 2012 train set.}}
+\label{table:ablation_ot}
+\end{minipage}
+\end{center}
+
+\captionsetup{hypcap=true}
+
+
+
+
+\myparagraph{Multi-scale OT efficiency.}
+As shown in \cref{table:time}, the incorporation of multi-scale OT effectively accelerates and enhances the CAM performances, resulting in increased efficiency and accuracy. This result highlights the improved accuracy and efficiency of the optimized transport plan.
+
+% \begin{table}[ht]
+% \centering
+% \begin{tabular}{ccc}
+% \toprule
+% \multirow{2}{*}{Multi-scale} & \multicolumn{2}{c}{\textbf{Datasets}} \\
+% \cmidrule(lr){2-3}
+%  & VOC & COCO \\
+% \midrule
+% \xmark & 0.68 & 1.75 \\
+% \rowcolor{gray!20}
+% \cmark & 0.54 & 1.46 \\
+% \bottomrule
+% \end{tabular}
+% \vspace{10pt}
+% \caption{\textbf{The time consumption (s/image) using multi-scale OT.}}
+% \label{table:time}
+% \end{table}
+
+
+
+% \begin{figure}[htbp]
+%     \centering
+%     \includegraphics[width=\linewidth]{pic/compare_ot.pdf}
+%     \vspace{-15pt}
+%     \caption{\textbf{Comparison our Optimal Transport method with unbalanced optimal transport and standard optimal transport}. The table is about the confusion matrix of class prediction. The left one is the result of OT, the middle one is the result of standard OT, and the right one is the result of SPOT. The diagonal of confusion matrix of SPOT is darker (the red rectangle in the picture), proving that our method’s predictions are more accurate.}
+%     \label{fig:class}
+% \end{figure}
+
+
+\myparagraph{Multi-head Combination.} 
+Increasing the number of activation heads improves representation quality. 
+As shown in \cref{table:head}, the use of multiple heads achieves an improvement of up to +1.4\% mIoU over the single-head baseline, producing more comprehensive masks.
+
+\begin{table}[ht]
+  \vspace{-10pt}
+  \centering
+  \small
+  \setlength{\tabcolsep}{8pt}
+  \renewcommand{\arraystretch}{1.0}
+  \begin{tabular}{c|ccccc}
+    \toprule
+    Number of Head & 1 & 2 & 4 & 6 & 8 \\
+    \midrule
+    VOC     & 74.3   & \textbf{76.8} & 76.7 & 75.6 & 74.8 \\
+    MS COCO & 45.6   & 47.7 & \textbf{48.6} & 48.1 & 48.4 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{10pt}
+  \caption{\textbf{Analysis of Head Numbers.} Results show that multi-head performs better than single head on both VOC and MS COCO.}
+  \label{table:head}
+  \vspace{-25pt}
+\end{table}
+
+
+
+\myparagraph{Increasing the mass of foreground classes.}
+We first analyze the effect of the initial foreground mass $\rho_0$ and different ramp-up strategies in \cref{eq:rho}.
+As shown in \cref{table:rho}, the sigmoid ramp-up generally yields the most stable improvements in both VOC and MS COCO, indicating that the gradual introduction of the additional class is beneficial to learning.
+We also observe that setting $\rho_0=0.1$ achieves the best balance between stability and accuracy.
+In contrast, linear ramp-up and fixed $\rho$ values lead to lower performance, 
+highlighting the importance of a smooth and adaptive schedule for $\rho$.
+
+
+\begin{table}[htbp]
+\vspace{-15pt}
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{c|ccccc|ccc|cc}
+\toprule
+\multirow{2}{*}{$\rho_0$}   & \multicolumn{5}{c|}{Sigmoid} & \multicolumn{3}{c|}{Linear} & \multicolumn{2}{c}{Fixed} \\
+& 0.00  & 0.05  & 0.1   & 0.15  & 0.2              & 0   & 0.1  & 0.2 & 0.1 & 0.2 \\ \midrule
+VOC   & 76.2 & 76.3 & \textbf{76.8} & 76.3 & 76.6 & 75.0 & 75.6 & 76.8 & 76.4 & 76.1 \\
+
+MS COCO & 46.6 & 45.7 & 46.2 & \textbf{48.6} & 43.9 & 44.0 & 42.0 & 43.5 & 44.9 & 45.3 \\ \bottomrule
+\end{tabular}
+\vspace{10pt}
+\caption{\textbf{Analysis of $\rho_0$ and different ramp up function.} Fixed denotes $\rho$ as a constant value. The results indicate that the sigmoid method performs better than both the linear and fixed methods.}
+\label{table:rho}
+\vspace{-15pt}
+\end{table}
+
+
+% \begin{table}[ht]
+% \centering
+% % \setlength{\tabcolsep}{3.5pt}
+% \begin{tabular}{c|ccccc|c|c}
+% \toprule
+% \multirow{2}{*}{$\rho_0$}   & \multicolumn{5}{c|}{Sigmoid} & \multicolumn{1}{c|}{Linear} & \multicolumn{1}{c}{Fixed} \\
+% & 0.00  & 0.05  & 0.1   & 0.15  & 0.2                 & 0.1 & 0.1 \\ \midrule
+% VOC   & 76.2 & 76.3 & \textbf{76.8} & 76.3 & 76.6 & 75.6 & 75.4 \\
+
+% MS COCO & 46.6 & 45.7 & 46.2 & \textbf{48.6} & 43.9 & 44.0 & 45.9 \\ \bottomrule
+% \end{tabular}
+% \caption{\textbf{Analysis of $\rho_0$ and different ramp up function.} Fixed denotes $\rho$ as a constant value. The results indicate that the sigmoid method performs better than both the linear and fixed methods.}
+% \label{table:rho}
+% \vspace{-5pt}
+% \end{table}
+
+
+\myparagraph{Effect of Head Numbers.} 
+We also investigate the influence of the number of activation heads (\cref{table:head}). 
+The results show that using multiple heads consistently improves over the single-head baseline. 
+Specifically, two or four heads achieve the best performance, reaching 76.8\% mIoU on VOC and 48.6\% on MS COCO. 
+However, increasing the number of heads beyond four leads to diminishing or fluctuating gains, 
+likely due to redundancy and noise introduced by excessive pseudo-labels. 
+This analysis demonstrates that moderate head numbers strike a good balance between diversity and stability.
+
+
+\myparagraph{Effect of $\lambda_0$.} 
+We further study the influence of the trade-off parameter $\lambda_0$ in \cref{eq:total_loss}, which balances the OT-based consistency loss and the classification loss. 
+As shown in \cref{table:lambda}, moderate values (\eg, $\lambda_0=3$)  yield the best trade-off between stability and accuracy on both VOC and MS COCO. 
+Too small $\lambda_0$ weakens the effect of consistency regularization, 
+while too large $\lambda_0$ overemphasizes pseudo-label alignment and may introduce noise into the optimization. Further ablation are shown in \cref{sup:ablation}.
+
+% \begin{table}[ht]
+% \centering
+% \begin{tabular}{c|ccccc}
+% \toprule
+% $\lambda_0 $ & 1 & 2 & 3 & 4 & 5 \\
+% \midrule
+% VOC       & 75.6 & 76.4 & \textbf{76.8} & 74.9 & 75.7 \\
+% MS COCO   & 46.2 & 47.4 & 47.8 & \textbf{48.6} & 47.1 \\
+% \bottomrule
+% \end{tabular}
+% \caption{\textbf{Analysis of the OT consistency loss weight $\lambda_0$} 
+% The results show the influence of different $\lambda_0$ values on segmentation performance. 
+% Moderate values (e.g., $\lambda_0=3$) achieve the best trade-off between consistency and classification.}
+% \label{table:lambda}
+% \vspace{-15pt}
+% \end{table}
+
+\myparagraph{OT-based Consistency Loss.}
+% % 我们进一步探索了有权重的损失函数对于最终的结果的影响，我们和常见的损失函数，比如L_1损失和交叉熵损失熵进行对比，发现了我们的有权重的损失能更好地发掘不同特征图之间的关系
+In addition, we further explored the impact of the weighted loss function on the final result. Comparing it with common loss functions such as $\mathcal{L}_1$ loss and cross-entropy loss in \cref{table:loss}, we found that our weighted loss function better uncovers the relationships between different feature maps.
+
+% \begin{table}[ht]
+% \centering
+% \renewcommand{\arraystretch}{1}
+% \setlength{\tabcolsep}{5pt}
+% \begin{tabular}{lcc}
+% \toprule
+% \textbf{loss} & \textbf{VOC} & \textbf{COCO} \\
+% \midrule
+% Cross-Entropy loss   & 74.2 & 47.5 \\
+% $L_1$-loss              & 72.5 & 46.1 \\
+% \rowcolor{gray!20}
+% Weighted loss        & \textbf{76.8} & \textbf{48.6} \\
+% \bottomrule
+% \end{tabular}
+% \caption{\textbf{Analysis of the OT consistency loss} 
+% The results show the influence of different loss function on segmentation performance. 
+% Our consistency loss achieve the best combination between feature maps.}
+% \vspace{-15pt}
+% \label{table:loss}
+% \end{table}
+
+
+
+% ---- suppress hypcap warning for captionof (optional) ----
+\captionsetup{hypcap=false}
+
+\begin{center}
+\vspace{-15pt}
+\begin{minipage}[t]{0.48\linewidth}
+\vspace{0pt}
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+
+\begin{tabular}{c|ccccc}
+\toprule
+$\lambda_0$ & 1 & 2 & 3 & 4 & 5 \\
+\midrule
+VOC     & 75.6 & 76.4 & \textbf{76.8} & 74.9 & 75.7 \\
+MS COCO & 46.2 & 47.4 & 47.8 & \textbf{48.6} & 47.1 \\
+\bottomrule
+\end{tabular}
+
+\captionof{table}{\textbf{Analysis of the OT consistency loss weight $\lambda_0$.} The results show the influence of different $\lambda_0$ values on segmentation performance. Moderate values (e.g., $\lambda_0=3$) achieve the best trade-off between consistency and classification.}
+\label{table:lambda}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.5\linewidth}
+\vspace{0pt}
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.05}
+
+\begin{tabular}{lcc}
+\toprule
+\textbf{loss} & \textbf{VOC} & \textbf{COCO} \\
+\midrule
+Cross-Entropy loss & 74.2 & 47.5 \\
+$L_1$-loss         & 72.5 & 46.1 \\
+\rowcolor{gray!20}
+Weighted loss      & \textbf{76.8} & \textbf{48.6} \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\captionof{table}{\textbf{Analysis of the OT consistency loss.} The results show the influence of different loss functions on segmentation performance. Our weighted consistency loss achieves the best overall performance.}
+\label{table:loss}
+\end{minipage}
+\end{center}
+
+\captionsetup{hypcap=true}

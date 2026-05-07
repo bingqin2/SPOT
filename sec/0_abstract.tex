@@ -1,0 +1,53 @@
+\begin{abstract}
+% WSSS 依赖CAM
+Weakly Supervised Semantic Segmentation (WSSS) relies on Class Activation Maps (CAMs) to extract spatial cues from image-level labels.
+% Weakly Supervised Semantic Segmentation (WSSS) leverages Class Activation Maps (CAMs) to extract spatial information from image-level labels.
+% 现有方法使用CAM的问题，只能覆盖最显著的区域，伪标签质量不足
+However, CAMs tend to focus on the most distinctive object parts, leaving large regions under-explored and resulting in incomplete, spatially fragmented pseudo-labels.
+% However, CAMs mainly highlight the most discriminative regions, resulting in limited and fragmented pseudo-labels.
+% 现有方法：通过原型和CAM生成伪标签
+% 结构性的框架，每个contribution具体解释
+% 同时指出之前方法使用统一的方法进行伪标签生成
+% Existing approaches often combine prototypes or CAMs to approximate complete pseudo-labels, yet they still struggle to recover non-discriminative regions, because they lack explicit global distribution modeling.
+% Moreover, unified marginal constraint pseudo-labeling pipelines that rely only on marginal constraints and omit explicit global distribution modeling exhibit limited robustness under large intra-class variation.
+% Efforts to enhance CAMs via affinity propagation, feature smoothing, or prototype regularization remain local in nature, overlooking the global pixel–class structure, leading to collapsing under large intra-class variation.
+Prior work attempts to improve performance through prototype learning or CAM aggregation, but such methods lack explicit modeling of the global pixel–class distribution and rely on rigid marginal-constraint formulations that tend to collapse under large intra-class variation.
+% Previous attempts to combine prototypes or combine CAMs to improve coverage only marginally because they lack explicit modeling of the global pixel–class distribution and often depend on unified marginal-constraint pipelines that struggle under large intra-class variation.
+% 提出使用OT的方法进行有全局信息的伪标签
+% To address these issues, we reformulate pseudo-label generation as CAM-guided optimal transport (OT), where CAM-derived soft marginals guide a global pixel-to-class assignment built from DINOv3 features.
+We introduce SPOT, a simple yet effective framework that formulates pseudo-label generation as CAM-guided optimal transport (OT) over dense features extracted from a pretrained visual encoder.
+% We introduce SPOT, which reformulates pseudo-label generation as CAM-guided optimal transport (OT) over dense DINOv3 features.
+% 1. 使用有CAM约束的OT，从简单到难生成伪标签
+% Specifically, SPOT exploits global inter-pixel relationships via CAM-constrained OT with soft class marginals to produce pseudo-labels from low confidence to higher confidence and reduce noise when training segmentation models.
+% 2. 添加虚拟类别
+% Additionally, we also introduce a virtual class to absorb ambiguous assignments and further reduce false positives.
+% We progressively anneal the threshold for the virtual class to drive the model toward higher-confidence pseudo-labels.
+% 3. 通过聚类方法生成多头，收集分散的显著前景，合并为完整的前景标签
+% Furthermore, we utilize a k-means clustering step to aggregate distributed foreground pseudo-labels into more complete region estimates.
+% 4. 通过多尺度的方法加速伪标签的生成
+% At the same time, multi-scale OT is applied to accelerate the process of pseudo-label generation.
+% 添加DINOV3的特有优势
+% To stabilize representation quality, we adopt a frozen DINOv3 encoder that provides dense, semantically rich feature maps, strengthening both CAM estimation and OT-based labeling.
+% 对整个领域的作用
+% The framework yields more complete coverage and more reliable CAM estimation and pseudo-label generation.
+SPOT enforces soft CAM marginals to derive a global pixel-to-class assignment, progressively refining pseudo-labels into more accurate and spatially coherent segmentations while suppressing noise.
+SPOT handles ambiguous pixels through a gradual reallocation process, guiding uncertain regions toward confident classes under an annealed schedule, leading to more stable and semantically consistent supervision.
+% SPOT imposes soft CAM marginals to drive a global pixel-to-class assignment, producing pseudo-labels that progress from low to high confidence while suppressing noise during training.
+% A virtual class absorbs ambiguous assignments, with an annealed threshold that gradually shifts mass toward confident categories to reduce false positives.
+SPOT further enhances spatial coherence by clustering the evolving pseudo-labels with k-means, merging fragmented activations into coherent object regions. 
+A multi-scale OT formulation improves efficiency, accelerating label generation without compromising accuracy.
+% To consolidate scattered salient regions, we apply k-means clustering on the pseudo-labels, merging distributed foreground cues into coherent objects.
+% For efficiency, a multi-scale OT scheme accelerates label generation without sacrificing accuracy. Throughout, a frozen DINOv3 encoder furnishes stable, semantically rich representations that benefit both CAM estimation and OT-based labeling.
+% 取得的效果：具体指标提升了
+We achieve a notable performance gain on PASCAL VOC (+6.8\%) and MS COCO (+3.2\%) compared to seminal baselines, demonstrating the effectiveness of our SPOT.
+% Extensive experiments on PASCAL VOC and MS COCO show substantial improvements in pseudo-label quality and segmentation accuracy, reaching state-of-the-art results under standard WSSS baseline with image-level supervision.
+Our framework opens up new possibilities for optimal transport to achieve globally consistent supervision under limited labels.
+\end{abstract}
+
+
+
+% By Qin Ren
+% Weakly supervised semantic segmentation (WSSS) aims to learn pixel-level understanding from image-level labels, but existing Class Activation Map (CAM)-based methods often highlight only the most discriminative object parts, producing fragmented and noisy pseudo-labels. We propose SPOT, a CAM-guided Optimal Transport (OT) framework that reformulates pseudo-label generation as a global pixel-to-class distribution alignment problem. By imposing soft CAM-derived class marginals, SPOT achieves globally consistent pixel-to-class alignment under weak supervision. To further improve pseudo-label reliability, SPOT introduces a virtual class with an annealed threshold that gradually refines uncertain regions, yielding cleaner supervision. To support this framework, SPOT combines a frozen DINOv3 encoder with multi-head clustering for rich features and a multi-scale OT solver for efficient computation. Extensive experiments on PASCAL VOC 2012 and MS COCO 2014 demonstrate that SPOT produces higher-quality pseudo-labels and achieves 76.8% and 48.6% mIoU, respectively, establishing new state-of-the-art performance under image-level supervision.
+
+\keywords{Weakly Supervised Semantic Segmentation \and Class Activation Maps \and Optimal Transport}
+

@@ -1,0 +1,92 @@
+\section{Introduction}\label{sec:intro}
+
+% \begin{figure}[t]
+%   \centering
+%    \includegraphics[width=0.95\linewidth]{pic/first.pdf}
+%    \vspace{-1mm}
+%    \caption{(a) \textbf{Comparison of generated CAM and segmentation maps between previous mean distribution and our CAM-guided distribution.} Our SPOT approach effectively addresses incorrect segmentation caused by incorrect proportion distribution from the target object region. 'Seg.' denotes segmentation maps and 'Mean' denotes mean pixel marginal distribution.
+%    (b) \textbf{CAM-guided distribution can improve CAM predictions for both foreground and background.} Object regions and backgrounds have high similarities in the training process.}
+%    \vspace{-4mm}
+% \end{figure}
+
+\begin{figure*}[!t]
+    \begin{center}
+    \includegraphics[width=0.95\linewidth]{pic/main.pdf}
+    \vspace{-4pt}
+    \caption{\textbf{Framework of our SPOT}. The framework first divides features with confidence CAM values into multiple classes. Then, an optimal transport plan is used to assign all pixels to these classes. This assignment is guided by a CAM-guided marginal constraint that utilizes the cosine similarity between pixel features and clustering centers to ensure accuracy. Activation results are reweighted by the transport plan and combined to form the final CAM prediction. Furthermore, an OT-based consistency loss is applied between the CAM prediction and the classifier CAM to optimize the feature representation within the framework. For simplicity, the feature acquisition phase is illustrated using a single-class example.}
+    \vspace{-25pt}
+    \end{center}
+\end{figure*}
+
+% WSSS 定义：通过弱监督进行定位并训练分割模型
+Weakly Supervised Semantic Segmentation (WSSS) aims to localize target objects and train segmentation models using weak annotations instead of pixel-level labels.
+% 介绍背景
+Weak supervision for semantic segmentation comes in several forms, including image-level tags \cite{zhou2016learning,huang2018weakly,wang2018weakly,araslanov2020single,jiang2022l2g}, object points~\cite{bearman2016s,liu2021one}, and bounding boxes~\cite{dai2015boxsup,khoreva2017simple,lee2021bbam,song2019box}.
+Among them, image-level tags are the most widely used because of their minimal annotation cost.
+% 引入CAM
+In this setting, Class Activation Maps (CAMs) serve as the primary tool for extracting object-related cues and generating pseudo-labels.
+
+% CAM的缺陷
+The general pipeline is to generate initial pseudo labels via CAMs and finally train fully supervised segmentation models with these refined labels.
+However, pseudo-labels still exhibit incomplete coverage, fragmented structures, and inaccurate boundaries.
+Although several methods ~\cite{chen2022self,du2022weakly,tang2024hunting,chen2023extracting,xu2025toward} enhance CAM quality through attention mechanisms, multi-stage refinement, region erasing, or prototype learning, they still lack the ability to explicitly model the global pixel–class distribution.
+% 缺乏全局的引导
+Furthermore, many refinement strategies rely heavily on CNN feature maps with limited spatial resolution, restricting their ability to capture global relationships across pixels.
+
+% To alleviate this limitation, prototype-based methods~\cite{chen2022self,du2022weakly,tang2024hunting,chen2023extracting,xu2025toward}, which can excavate reliable CAMs, have been proposed.
+% They typically obtain noisy candidate masks for each class using feature similarity.
+% These binary masks are then used to aggregate the corresponding feature maps, thereby constructing prototypes for each class of the image.
+% The aggregated prototypes capture category-level characteristics and utilize cosine similarity to produce prototype affinity maps.
+% % 和前面的challenge的问题相对应
+% Compared to vanilla CAMs, prototype-driven maps achieve higher spatial coverage and less fragmentation, typically improving segmentation accuracy.
+
+% 提出问题，并引入OT
+Despite these advances, a significant challenge remains that weak supervision alone is insufficient to recover low-activation object regions, especially when target and background features exhibit high similarity.
+As a result, existing methods often generate unreliable or inconsistent pseudo-labels under large intra-class variation or imbalanced object sizes. These limitations underscore the need for a principled mechanism that can propagate semantic cues globally while enforcing distributional consistency across the entire image.
+% 添加小标题
+% OT
+% (a) Although CAMs highlight class-discriminative regions, they are typically sparse with coarse boundaries, introducing substantial noise into pseudo-labels.
+% unify 方法 -> CAM guided
+% (b) Moreover, unified pseudo-labeling pipelines often lack explicit global distribution modeling, leading to suboptimal semantic coverage and inferior pseudo-label quality.
+% 多尺度加速
+% (c) Many methods operate at a single or low-resolution scale, limiting both global context and fine-grained details for pseudo-label generation and segmentation training.
+% 直接学习有大量噪声
+% (e) Direct supervision with raw or weakly refined labels introduces substantial noise and can deteriorate the segmentation model.
+
+% 提出本文主要使用dinov3，generate dense and semantically rich feature maps for WSSS是主要优势
+% Recent advances in Vision Transformers (ViTs) demonstrate a strong capacity to model long-range dependencies and extract global representations.
+% Motivated by this, we adopt a frozen DINOv3 encoder~\cite{simeoni2025dinov3} to obtain dense, semantically rich feature maps for WSSS, which improve CAM quality and provide a stable feature space for pseudo-labeling.
+% 引入OT，并说明使用class-guide OT，并说明直接使用OT很耗时，提出加速方法
+% 现结
+To address these issues, we propose SPOT, a novel framework that reformulates pseudo-label generation as a CAM-guided optimal transport (OT)~\cite{villani2008optimal,peyre2019computational,chizat2018scaling,khamis2023earth} problem.
+SPOT progressively produces accurate and complete segmentation masks through two key components: CAM-guided OT and multi-scale refinement.
+Instead of assuming uniform class marginals, SPOT derives soft, non-uniform CAM-guided class priors, enabling global pixel-to-class assignment that respects class-size variations. SPOT also introduces an annealing strategy that allocates ambiguous pixels to a temporary class and gradually reassigns them to confident classes, stabilizing training and suppressing noise.
+To further enhance spatial coherence, SPOT incorporates a multi-scale OT formulation, which first optimizes assignment at coarse resolutions and then refines details progressively. This multi-scale strategy accelerates convergence while preserving fine structural boundaries. Together, these modules enable SPOT to generate accurate, semantically coherent, and globally consistent pseudo-labels directly from image-level supervision. Our main contributions are as follows:
+\begin{itemize}
+%[leftmargin=*,itemsep=0pt,topsep=2pt,parsep=0pt,partopsep=0pt]
+    \item We propose SPOT, a CAM-guided optimal transport framework that significantly improves pseudo-label quality by globally aligning pixel–class distributions under non-uniform class priors.
+    \item We introduce CAM-guided OT with soft marginals and an annealing mechanism to handle ambiguous pixels and progressively refine pseudo-labels.
+    \item We develop a multi-scale OT refinement strategy that accelerates optimization while enhancing structural coherence and boundary quality.
+    \item Extensive experiments on PASCAL VOC (6.8\%) and MS COCO (3.2\%) demonstrate substantial improvements over strong baselines, highlighting the effectiveness and generality of SPOT.
+\end{itemize}
+
+% CAM-guided OT incrementally expands the scope of the segmentation mask to constrain the mask to diffuse background areas.
+% However, existing pseudo-labels remain coarse and fragmented. To overcome this limitation, we reformulate pseudo-label generation as a principled distribution alignment problem, where each pixel is viewed as a probability to be transported to a semantic class.
+% From this perspective, each pixel is treated as a probability mass to be allocated to a semantic class, which naturally aligns with optimal transport~\cite{villani2008optimal,peyre2019computational,chizat2018scaling,khamis2023earth}.
+% In practice, many OT instantiations assume uniform class marginals when priors are unavailable, which is unrealistic for natural images where the background dominates and object sizes vary widely.
+% % 添加 CAM constraint
+% Because object sizes vary across images, we estimate class proportions (marginal constraint) directly from CAM activations instead of assuming them to be uniform. Empirically, stronger CAM activations correlate with larger object regions. We therefore guide the OT process with these soft, CAM-guided priors, yielding globally consistent pixel-to-class assignments even under weak supervision.
+% However, relying solely on the CAM-guided OT still struggles to fully capture the semantic precision of target regions. To address this, we propose multi-scale OT to further guide the refinement process.
+% We observe that feature maps can capture discriminative local features relevant to the target, but these features tend to be small scale under the global view as training progresses. 
+% As such, multi-scale OT reduce the iterations before converge and without sacrificing discriminative features, which optimize pseudo-labels in diffusion areas through alignment of constraints across images in different scales.
+
+% virtual class
+% In addition, to avoid forcing uncertain pixels into foreground and background prematurely, we introduce a \emph{virtual class} that temporarily absorbs ambiguous assignments, whose threshold is annealed during training to gradually release pixels as confidence increases.
+
+% Building on this insight, we propose \textbf{SPOT} (\underline{\textbf{S}}emantic segmentation with CAM-constrained \underline{\textbf{Op}}timal \underline{\textbf{T}}ransport), a framework that formulates pseudo-label generation as class-constrained OT using CAM-derived soft marginal constraints.
+% SPOT comprises four components that address distributional consistency, prediction stability, label denoising, and efficiency:
+% (1) a CAM-guided, class-constrained OT that uses CAM integrals as non-uniform soft class marginals and computes the transport cost from DINOv3 features, enforcing global distributional consistency and mitigating class imbalance;
+% (2) a multi-head aggregation strategy that attaches independently initialized classifier heads to a shared backbone and aggregate their predictions over training, reducing variance and improving pseudo-label stability;
+% (2) a coarse-to-fine, multi-scale OT solver that provides solutions across scales, preserving global context and fine details while substantially reducing computational cost.
+% (3) an OT-based consistency regularizer that aligns raw CAM labels to OT-refined assignments via an \emph{asymmetric, confidence-weighted} loss with stop-gradient on the pseudo-label branch, reducing noise and improving robustness;
+% Together, these designs move pseudo-label generation beyond ad-hoc heuristics toward a globally consistent, semantically guided, and principled assignment process.

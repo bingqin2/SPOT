@@ -1,0 +1,302 @@
+\section{Method}\label{sec:method}
+
+\subsection{Method Overview}
+% Based on the problem setup introduced in \cref{sec:prelim}, 
+% our goal is to learn both image representations and semantic segmentation in a weakly supervised manner.
+% We achieve this through an alternating optimization strategy, where pseudo-labels and representations are iteratively refined.
+% Specifically, given the pseudo-label prediction, we utilize the SPOT algorithm to generate high-quality pseudo-labels.
+% Our method has two key advantages: 
+% (1) It uses semantically informative CAM-guided marginal constraints, ensuring that the pseudo-labels meet expectations.
+% (2) It employs multi-scale OT, accelerating the pseudo-label generation process without sacrificing accuracy.
+Given an input image, a pretrained visual encoder (e.g., ResNet, ViT, or DINOv3) extracts dense feature maps.
+SPOT then generates initial CAMs using classification weights and progressively refines them into complete segmentation masks through three key modules:
+(1) Feature map generation that captures intra-class diversity by decomposing CAM activations into multiple clusters (heads).
+(2) CAM-guided optimal transport that formulates pixel-to-class assignment as a global distribution alignment problem under CAM-guided marginal constraints.
+(3) Multi-Scale refinement that performs OT progressively across image scales for efficiency and spatial coherence.
+The entire process alternates between pseudo-label refinement and representation learning, enabling SPOT to generate accurate, globally consistent pseudo-labels from image-level supervision.
+
+\subsection{Feature Map Generation}\label{sec:method1}
+% 这部分包含了详细的特征生成模块。对于一张图片，会生成对应的特征F，首先定义CAM生成的贪心方法：
+The first stage of SPOT focuses on the generation of feature maps. Given an input image, the encoder produces feature maps denoted by $\mathbf{F}$. Additionally, the classifier weight for each class $c$ is represented as $\bm l _c \in \mathbb{R} ^ {N \times 1}$. Given classification labels, the raw CAMs, denoted as $\mathbf{G^{cls}}$ computed as follows:
+\begin{equation}\label{eq:greed}
+    \begin{aligned}
+        \mathbf{G^{cls}}(\mathbf{F}, \bm l_c) =
+        \Big\{ \operatorname{ReLU}(\bm l_1^\top \mathbf{F}), \dots, \operatorname{ReLU}(\bm l_{|\mathbf{C}|}^\top \mathbf{F}) \Big\}
+        \,\cup\,
+        \Big\{ 1 - \max_{c \in \mathbf{C}} \operatorname{ReLU}(\bm l_c^\top \mathbf{F}) \Big\},
+    \end{aligned}
+\end{equation}
+where $|\mathbf{C}|$ denotes the number of foreground classes. The first term corresponds to the foreground classes, while the second term represents the background class.
+
+% CAM生成一般凸显最显著的部分。为了获取更加完整的CAM标识，并生成更加准确的特征图，基于CAM生成的特征图会作为基线。
+% 过去的方法会获取单个伪标签，但是这种方法只会获取部分的特性因为在单个类别的前景中分布不均匀并且特征差异很大。
+% 因此，在后面的方法中，我们或生成多个伪标签代表不同区域特征的不同特性，在最后会汇聚为完整的前景表示。
+% 具体来说，我们使用k-means方法获取CAM图中不同区域特征的表示方法，通过特征图和聚类中心的相似度表示每个聚类的特征表示。
+% 在我们的方法中，每个类别中，CAM被聚类为H个head，聚类之后的聚类CAM可以表示为P
+Conventional CAMs often highlight only the most discriminative regions.
+% To capture more complete object areas, we cluster feature activations into multiple regions (heads), each representing a different semantic part.
+% Previous methods~\cite{chen2022self,zhao2024sfc,zhao2024psdpm,tang2024hunting} employ single-head representations, which often capture only partial object regions because foreground activations are spatially uneven and exhibit large intra-class variations.
+To capture more complete object areas and handle intra-class variations, we decompose each class into $H$ semantic heads.
+Specifically, we apply the k-means algorithm to cluster CAM activations into multiple regions, where each cluster represents a semantically coherent subregion.
+The similarity between the feature map and its cluster centers is used to form multi-head feature representations.
+In our framework, each class is divided into $H$ heads, producing clustered CAMs denoted as $\mathbf{P} \in \mathbb{R}^{H \times N \times M}$.
+
+% The CAMs produced here mainly highlight the most discriminative regions, which results in incomplete pseudo-labels. 
+% To address this problem, similarity based method can be used here to to capture all the features. 
+% However, previous methods~\cite{chen2022self,zhao2024sfc,zhao2024psdpm,tang2024hunting} rely on single pseudo-labels, which fail to capture all the feature in each foreground attributions, resulting in incomplete CAMs prediction.
+
+% To address this, we adopt multiple pseudo-labels, where each captures different properties of the foreground.
+% In each pseudo-label, it can get specific attribution from different cluster of feature.
+% Every clustered pseudo-label can get feature from different clustered attribution.
+% In this case, it can the final pseudo-labels can activate and concisely represent the complete foreground features. 
+% Specifically, k-means method is applied to separate the features of different clusters.
+% Therefore, every class (including background) is clustered into $\mathbf{H}$ Heads. 
+% The clustered feature is denoted as $\mathbf{P} \in \mathbb{R}^{H \times (J + 1) \times h \times w}$.
+
+% 聚类之前，特征表示需要通过类别标签进行掩码，防止无关类别的影响，可以表示为：
+Formally, the masked feature maps are represented as follows:
+\begin{equation}
+    \mathbf{F_{mask}} = Mask(\mathbf{F}, \bm l) \odot L(\mathbf{F}),
+\end{equation}
+where $Mask(\cdot)$ is a binary mask from the class labels, $L(\cdot)$ is a linear projection, and $\odot$ denotes element-wise multiplication.
+
+% 为了生成更加完整的标签，kmeans方法被使用。通过聚类中心和各个像素特征的相似度可以生成H个特征表示。具体来说，其聚类中心可以使用\mu表示，\mu_c,i表示第c个类别中的第i个聚类中心，这种相似度可以这样表示：
+Unlike previous approaches that treat all foreground activations as homogeneous, we explicitly decompose each class into multiple sub-clusters to capture local semantic variations.
+Clustering based on k-means produces $H$ feature heads by measuring the similarity between pixel features and cluster centers. Let $\mu_{c,i}$ represents the $i$-th cluster center of class $c$. This similarity $\mathbf{S}$ is denoted as follows:
+\begin{equation}
+    \mathbf{S} = sim \langle \mathbf{F_{mask}}, \mu \rangle,
+\end{equation}
+where $sim \langle \cdot, \cdot \rangle$ denotes the cosine-similarity.
+
+
+
+\subsection{Pseudo-label Refinement}\label{sec:method2}
+% 在3.2生成聚类特征之后，我们通过OT方法生成伪标签。
+% 这一部分的主要任务是，找到特征图和伪标签之间的最小距离。
+% 传统的方法是使用cosine表示和聚类的方法获取距离，并寻找距离最小的表示方法。
+% 但是这种方法通常只考虑在特征中一对一的关系，忽略了整体的特征表示方法。在实际中，特征表示是在整张图片中进行的，应该是集合对集合的关系，不同特征之间相互关联。
+% 为了解决这个问题，基于OT的方法被提出。2.2已经对OT有了初步的介绍。边际约束定义了在OT的结果的各个类别分布情况。
+% 过去的方法中使用简单的均匀分布的方法，这导致各个类别被均等地对待，然而在实际的图片中，每个类别的比例和分布都有很大的差异。因此在边际约束中添加G中的边际约束，使得在G中有更高权重的类别获取更多的特征表示。
+% 同时，为了在伪标签生成过程中有更好的表示方法。我们交替进行特征表示和伪标签生成的学习。
+% 具体来说，对于不确定的类别通过优化方法归类为虚拟类别，重新确定确信度。同时通过不断提高进入虚拟类别的权重，使得模型对于各个类别的分类过程更加确信。这样可以在优化表示的过程中不断提高伪标签的质量，起的更好的预测结果。
+After generating clustered features in \cref{sec:method1}, SPOT refines pseudo-labels using an optimal transport formulation.
+The main challenge here is to determine the optimal pixel-to-class assignment that minimizes the distance between feature representations and pseudo-label distributions. To this end, we introduce a CAM-guided OT method.
+% Traditional methods use cosine representation and clustering to obtain distances and then seek the representation that minimizes this distance.
+% However, this approach typically only considers one-to-one relationships within features, ignoring the overall feature representation. In practice, feature representation is performed across the entire image, using a set-to-set relationship, with different features interrelated.
+
+% To address this issue, an OT-based method has been proposed. OT was briefly introduced in \cref{sec:OT}. Marginal constraints define the distribution of classes in the OT results.
+% Previous methods used a simple uniform distribution, which resulted in all classes being treated equally. However, in real images, the proportion and distribution of each class vary significantly. 
+% Therefore, we add marginal constraints in $\mathbf{G}$, ensuring that classes with higher weights in $\mathbf{G}$ receive more feature representation.
+In OT, marginal constraints define how class distributions influence assignment results. Prior approaches often assume uniform marginals, treating all classes equally. However, in natural images, object sizes and class proportions vary significantly. 
+Instead of forcing each class to receive an equal number of pixels, we let the OT model follow the CAM confidence: classes with stronger CAM activations are expected to attract more pixels. This idea is implemented via non-uniform marginal constraints guided from $C^{cls}$.
+
+% Next, to further enhance feature representation method for pseudo-label generation. We alternate between learning feature representation and generating pseudo-labels.
+% Specifically, we use optimization methods to classify uncertain pixels and reweight their confidence. Moreover, by continuously increasing the weight assigned to the foreground classes, the model becomes more confident in the classification process for each pixel. This allows the quality of pseudo-labels to be continuously improved during the process of optimizing the representation, resulting in better prediction results.
+We further alternate between learning feature representations and refining pseudo-labels iteratively. Uncertain pixels are reweighted based on confidence, and the mass allocated to foreground classes gradually increases. This progressive reweighting enables the model to improve pseudo-label quality over time, steadily enhancing pixel-wise predictions.
+
+% 具体来说，我们使用PPOT的方法，在特征图中添加虚拟类别xi。具体可以表示为：
+Formally, the CAM-guided marginal constraint $\mathbf{\pi} \in \mathbb{R}^{J \times 1}$ is defined as the mean of the class activations in $\mathbf{G^{cls}}$, normalized to the range [0,1]. To handle ambiguous pixels, we extend the similarity matrix $\mathbf{S} \in \mathbb{R}^{M \times N}$ with an annealing class $\bm \xi \in \mathbb{R}^{M \times 1}$, which acts as a temporary sink for uncertain pixels and prevents noisy assignments in early iterations:
+\begin{equation}\label{eq:hat}
+    \mathbf{\hat{S}} = [\mathbf{S}, \bm \xi],
+\end{equation}
+where $\mathbf{\hat{S}} \in \mathbb{R}^{M \times N}$ includes $J + 1$real classes and an auxiliary class with adaptive mass. 
+
+% 为了使得模型有较好的初始化结果，rho在训练的过程中逐渐提高
+The foreground mass $\rho$ controls the amount of pixels assigned to the foreground classes. 
+To prevent instability at the early training stage, $\rho$ is gradually increased from an initial value $\rho_0$ following a sigmoid ramp-up schedule~\cite{laine2016temporal,tarvainen2017mean}:  
+\begin{equation}\label{eq:rho}
+    \rho = \rho_0 + (1-\rho_0)e^{-5(1-t/I)^2},
+\end{equation}
+where $t$ denotes the current iteration and $I$ the total number of iterations. 
+This scheduling prevents overfitting in the early phase while progressively incorporating harder samples as learning proceeds.
+
+% For each image and class $c$, we estimate the class-specific information from CAM:
+
+% \begin{equation}
+%     \pi ^{i} = \frac{mean(W^{i} {F}^{i})} {\sum_{l=1}^{C} mean(W^{l} {F}^{l})},
+% \end{equation}
+% where $\pi^i$ denotes the confidence score for class $i$, $W \in \mathbb{R}^{C, d}$ is the weight matrix for class $l$. $\mathrm{F}^i$ represents the feature of class $i$ and $mean(\cdot)$ denotes the average value of the matrix.
+% \begin{equation}
+%     \begin{aligned}
+%     s_c \;&=\; \sum_{p\in M}\big(\mathrm{CAM}_c(p)\big), \\
+%     \tilde{s}_{\mathrm{bg}} \;&=\; \sum_{p\in M}\Big(1 - \max_{j\le J}\mathrm{CAM}_j(p)\Big),
+%     \end{aligned}
+% \end{equation}
+% The \emph{soft class marginal} is then:
+% \begin{equation}
+% \pi_c \;=\; \frac{s_c}{\sum_{j\le J} s_j + \tilde{s}_{\mathrm{bg}}},
+% \qquad
+% \pi_{\mathrm{bg}} \;=\; \frac{\tilde{s}_{\mathrm{bg}}}{\sum_{j\le J} s_j + \tilde{s}_{\mathrm{bg}}}.
+% \end{equation}
+% We keep the class distribution by $\mathbf{\pi}$.
+% This replaces the previous uniform distribution and matches our use of \emph{CAM guidance}.
+% The annealing class acts as a temporary sink for uncertain pixels, preventing noisy assignments in early iterations.
+
+
+% 为了找到更好的最优传输方法，来最小化特征图和伪标签之间的距离，在我们的方法中，目标函数可以定义为：
+The OT objective is defined as:
+\begin{equation}
+    \begin{aligned}
+        \mathbf{T}^*(\mathbf{\hat{S}}) = 
+        \underset{\mathbf{T}}{\arg\min} 
+        \sum_{i=1}^{M}\sum_{j=1}^{N} \mathbf{T}_{i,j}\mathbf{\hat{S}}_{i,j},
+        \quad s.t. \; \mathbf{T}\mathbf{1}_N=\mathbf{u};
+        \mathbf{T}^\top \mathbf{1}_M=\mathbf{\mathbf{\pi}},
+    \end{aligned}
+\end{equation}
+where $\mathbf{\hat{S}} \in \mathbb{R}^{M \times N}$ is the cost matrix, and $\mathbf{T}_{i,j}$ denotes the probability of assigning pixel $i$ to class $j$. 
+% Here, $\mathbf{T}^* \in \mathbb{R}^{M \times N}$ denotes the pixel-to-class assignment matrix.
+The normalized CAM-guided marginal contraint $\pi$ ensures $\sum_j \pi_j = 1$ and $\pi_j=mean(\mathbf{G}_j^{cls})$.
+Compared to uniform constraints in prior work~\cite{chang2022unified,shin2024towards}, 
+our CAM-guided formulation prioritizes confident classes.
+
+
+
+% 通过这样的渐进式最优传输方法每个特征多别分配到特定的聚类中。这种方法提高了特征分配的聚类能力，提高了图像的表示方法和伪标签的质量。具体的算法在alg1中。
+Through this progressive optimal transport method, each feature is assigned to a specific cluster. This method improves the clustering ability of feature assignment and improves the image representation method and the quality of pseudo-labels. 
+% Please refer to the supplementary for proof details. 
+The specific expression of the SPOT algorithm is as follows in \cref{sup:alg:SPOT}, the specific explanation of SPOT is in \cref{sup:SPOT}.
+
+\vspace{-15pt}
+\SetKwComment{Comment}{//}{}
+% \setlength{\textfloatsep}{0pt}% Remove \textfloatsep
+\begin{algorithm}[ht]
+\caption{Scaling Algorithm for SPOT}\label{sup:alg:SPOT}
+\SetAlgoLined
+\footnotesize
+\DontPrintSemicolon
+\KwIn{Cost matrix $\mathbf{\hat{S}}$,$\pi$, $\epsilon$, $\lambda$, $\rho$, $M,N$, a large value $\iota$}    
+% % \bm{\nu} = \mathbf{1}_{|C^u|\times 1}
+$\mathbf{C} \leftarrow [\mathbf{\hat{S}}, \bm 0_M], \quad\bm \lambda \leftarrow [\lambda, ..., \lambda, \iota]^\top$
+
+$\bm \beta  \leftarrow [\bm\pi^\top, 1-\rho]^\top, \quad \bm{\alpha}  \leftarrow  \frac{1}{M}\mathbf{1}_M $
+
+$\mathbf{b} \leftarrow \mathbf{1}_{N+1}, \quad \mathbf{M} \leftarrow \exp(-\mathbf{C}/\epsilon), \quad \bm f \leftarrow \frac{\bm \lambda}{\bm\lambda + \epsilon}$
+
+% \Comment{Inner iteration for $\mathbf{\hat{Y}}$ and \bm{\nu}_l}
+\While{$\bm b$ not converge}{
+
+$\mathbf{a} \leftarrow \frac{\bm{\alpha}}{\mathbf{M} \mathbf{b}}$
+
+$\mathbf{b} \leftarrow (\frac{\bm{\beta}}{\mathbf{M}^\top \mathbf{a}})^{\circ\bm f}$
+}
+
+$\mathbf{Q} \leftarrow \text{diag}(\mathbf{a}) \mathbf{M} \text{diag}(\mathbf{b}) $
+
+\KwRet $\mathbf{Q}[:, :J+1]$
+
+\end{algorithm}
+\vspace{-15pt}
+
+
+
+The resulting transport plan $\mathbf{T^*} \in \mathbb{R}^{M \times N}$ defines the pixel-to-class assignment probabilities,  where each row of $\mathbf{T}$ corresponds to one pixel’s soft class distribution. 
+To derive the final pseudo-labels, we adopt a greedy strategy:
+\begin{equation}
+    j^* = \arg\max_{j} \mathbf{T}^*_{i,j},
+\end{equation}
+assigning each pixel to the class with the highest probability. This strategy converts soft assignments into discrete pseudo-labels, promoting spatial coherence and stable clustering across regions.
+% where $j^*$ is the predicted class index for pixel $i$. 
+% This step converts the soft probability assignments in $\mathbf{T^*}$ into hard pseudo-labels, 
+% ensuring that each pixel is associated with a single class. 
+% Such refined assignments promote more coherent clustering of pixels 
+% and enhance the representation capability of the model.
+
+
+
+
+\subsection{Pseudo-label Assignment}\label{sec:method3}
+% 最优分配计划表示了每个分配每个特征表示到不同类别的可能性，可以用于不同类别权重的重新分配
+The optimal transport plan provides pixel-to-cluster assignments, which we use to reweight pseudo-labels and guide loss computation. 
+Unlike the initial CAM-based pseudo-labels (\cref{eq:greed}), which only activate confident pixels, 
+we re-generate cluster pseudo-labels $\mathbf{P^*} \in \mathbb{R}^{M \times N}$ by incorporating all assigned pixels:
+\begin{equation}
+    \mathbf{P^*} = Mask^*(\mathbf{T^*}) \odot L(\mathbf{F}),
+\end{equation}
+where $Mask^*(\cdot)$ is a binary mask indicating pixel-to-cluster assignments from the transport plan. 
+Here, $\mathbf{P^*_{c,h}}$ denotes the pseudo-label map of the $h$-th cluster belonging to class $c$. 
+This update yields more comprehensive prototypes, covering both confident and uncertain pixels. 
+
+Finally, each class $c$ aggregates its head, using cluster-specific pseudo-labels to form the refined pseudo-label:
+\begin{equation}
+    \mathbf{G}_c^{OT} = \sum_{h=1}^{H} \mathbf{P^*_{c,h}},
+\end{equation}
+where $\mathbf{G}_c^{OT}$ denotes the optimized pseudo-label for class $c$.
+
+To avoid the computational overhead of directly solving for OT on high-resolution images, We employ a multi-scale optimization strategy by constructing an image pyramid and refining pseudo-labels from coarse to fine scales. The solution from a lower scale initializes the next higher one, ensuring faster convergence and sharper boundaries.
+
+Let the original image be $\mathbf{G_0}$, and a multi-scale image sequence be obtained by downsampling: $\mathbf{G_{L}}, \mathbf{G_{L-1}, ..., \mathbf{G_0}}$, where $\mathbf{G}_{l} = \mathrm{downsample}(\mathbf{G}_{l-1})$.
+At the same time, a corresponding CAM pyramid is built for each layer, which is used for subsequent layer-by-layer OT optimization.
+
+After solving OT at a coarse resolution, we upsample its solution, represented by dual potentials $(a, b)$, to initialize the next finer scale. This warm-start helps the high-resolution stage converge faster while preserving boundary details.
+This is used as the initialization for the next SPOT iteration, thus avoiding the high-resolution stage from starting from a random point again.
+We use the warm-start results as a starting point for convergence optimization. This allows for both rapid convergence and the restoration of finer boundaries and structures.
+After the final refinement is completed at the highest resolution layer, the final transport plan is obtained, denoted as $\mathbf{G^{final}}$.
+The result maintains edge accuracy at the original image resolution, resulting in high-quality pixel-level matching or label mapping.
+
+
+\subsection{Training Objective}
+Our total loss combines an OT-based consistency term and a classification term. The OT-based loss encourages pseudo-labels to stay close to their CAM counterparts while weighting high-confidence pixels more heavily. The classification loss supervises global category predictions. Together, they ensure both global and local consistency.
+The OT-based consistency is denoted as follows:
+\begin{equation}
+    \mathcal{L}_{ot} = \frac{1}{M}\sum_{i=1}^{M}\sum _{j=1}^{N}
+    \mathbf{T}^*_{i,j}
+    \|
+        \mathbf{G}^{cls}_{i,j} - \mathbf{G}_{i,j}^{OT}
+    \|.
+\end{equation}
+where $\|\cdot\|$ denotes the $\mathcal{L}_1$-loss. $\mathbf{G}^{cls}$ and $\mathbf{G}^{OT}$ denote the optimized pseudo-labels and the raw pseudo-labels.
+
+Second, a multi-label classification loss supervises the global category predictions:
+\begin{equation}
+    \mathcal{L}_{cls} = \frac{1}{|\mathbf{C}|}\sum _{c=1}^{|\mathbf{C}|}
+        \hat{y} \log (\sigma(y)) +
+        (1 - \hat{y})\log(1 - \sigma(y)).
+\end{equation}
+where the $\sigma=\frac{1}{1+e^{-x}}$ is the activation function. $\hat{y}$ is the global average pooling (GAP) result of $\mathbf{G}^{OT}$ and $y$ denotes the GAP result of $\mathbf{G^{cls}}$. The final training objective combines the two:
+\begin{equation}\label{eq:total_loss}
+    \mathcal{L}_{total} = \mathcal{L}_{cls} + \lambda_0 \mathcal{L}_{ot}.
+\end{equation}
+where $\lambda_0$ is the weighting parameter.
+
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{8pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{lccccc}
+\toprule
+\multirow{2}{*}{Method} & \multirow{2}{*}{Venue} & \multirow{2}{*}{Backbone} & \multicolumn{2}{c}{VOC} & MS COCO \\
+\cmidrule(lr){4-5} \cmidrule(lr){6-6}
+& & & val & test & val \\
+\midrule
+AdvCAM~\cite{lee2021anti} & $\text{CVPR'21}$ & Resnet & 68.1 & 68.0 & 42.6 \\
+ReCAM~\cite{chen2022class} & ${\text{CVPR'22}}$ & Resnet & 68.5 & 68.4 & \textemdash{} \\
+URNA~\cite{li2022uncertainty} & ${\text{AAAI'22}}$ & Resnet & 69.5 & 69.7 & 40.7 \\
+SIPE~\cite{chen2022self} & ${\text{CVPR'22}}$ & ViT & 69.6 & 69.8 & 43.6 \\
+AMN~\cite{lee2022threshold} & ${\text{CVPR'22}}$ & Resnet & 69.5 & 69.6 & 44.7 \\
+W-OoD~\cite{lee2022weakly} & ${\text{CVPR'22}}$ & Resnet & 70.7 & 70.1 & \textemdash{} \\
+AEFT~\cite{lee2022weakly} & ${\text{ECCV'22}}$ & ViT & 70.9 & 71.7 & 44.8 \\
+FPR~\cite{chen2023fpr} & ${\text{ICCV'23}}$ & Resnet & 70.0 & 70.6 & 43.9 \\
+OCR + SEAM~\cite{cheng2023out} & ${\text{CVPR'23}}$ & Resnet & 67.8 & 68.4 & \textemdash{} \\
+LPCAM~\cite{chen2023extracting} & ${\text{CVPR'23}}$ & ViT & 70.1 & 70.4 & 45.5 \\
+\hline
+SFC~\cite{zhao2024sfc} & ${\text{AAAI'24}}$ & Resnet & 72.3 & 73.1 & 45.4 \\
+SFC + POT~\cite{wang2025pot} & ${\text{AAAI'24}}$ & Resnet & 73.5 & 74.2 & 46.9 \\
+SFC + SPOT & ${\text{AAAI'24}}$ & Resnet & 74.5 & 75.2 & 47.6 \\
+CLIP-ES~\cite{lin2023clip} & ${\text{CVPR'23}}$ & Resnet & 71.1 & 71.4 & 45.4 \\
+CLIP-ES + POT & ${\text{CVPR'25}}$ & Resnet & 76.1 & 76.7 & 47.9 \\
+\rowcolor{gray!20}
+ &  & Resnet & 76.6 & 76.7 & 48.3 \\
+\rowcolor{gray!20}
+\textbf{CLIP-ES + SPOT} & \textbf{\textemdash{}} & ViT & 76.4 & \textbf{76.9} & 48.2 \\
+\rowcolor{gray!20}
+ &  & DINOV3 & \textbf{76.8} & 76.6 & \textbf{48.6} \\
+\bottomrule
+\end{tabular}
+\vspace{6pt}
+\caption{\textbf{Evaluation (mIoU (\%)) of segmentation performances} on PASCAL VOC 2012 and MS COCO 2014 datasets.
+The pre-trained CAM of our method is generated with previous method~\cite{lin2023clip}. The mIoU \% metric is used for evaluation.}
+\label{table:comparison}
+\vspace{-20pt}
+\end{table}
